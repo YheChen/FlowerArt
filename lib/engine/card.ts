@@ -99,6 +99,21 @@ export function buildCard(layout: LetterLayout, stems: number, around: Float32Ar
   return { mesh: mesh.finish(), layout, center: [0, (bottom + top) / 2, z], unit, thread: mix(ribbon.deep, ribbon.light, 0.7) };
 }
 
+/** The string is tied to the back of the ribbon here. The letter grows out of this point. */
+const ROOT: Vec3 = [0, BIND[1], -0.21];
+
+/** View matrix for the card when `out` of it has come out from behind the ribbon, 0 to 1. */
+function cardMatrix(view: View, out: number): Float64Array {
+  const m = viewMatrix(view);
+  if (out >= 1) return m;
+  for (let row = 0; row < 12; row += 4) {
+    const root = m[row] * ROOT[0] + m[row + 1] * ROOT[1] + m[row + 2] * ROOT[2];
+    m[row + 3] += (1 - out) * root;
+    for (let c = 0; c < 3; c++) m[row + c] *= out;
+  }
+  return m;
+}
+
 /** Row-major 3x3 matrix for points in a plane. */
 export type Plane = Float32Array;
 
@@ -111,8 +126,7 @@ export function mapPoint(m: Plane, x: number, y: number): [number, number] {
  * Turns card coordinates into device pixels. Card coordinates count columns from the middle
  * of the card, to the right and down as the reader sees them.
  */
-function cardToPixels(card: Card, view: View, cols: number, rows: number, cellW: number): Plane {
-  const m = viewMatrix(view);
+function cardToPixels(card: Card, m: Float64Array, scale: number, cols: number, rows: number, cellW: number): Plane {
   const [cx, cy, cz] = card.center;
   const axis = (row: number): [number, number, number] => [
     -card.unit * m[row * 4],
@@ -122,7 +136,7 @@ function cardToPixels(card: Card, view: View, cols: number, rows: number, cellW:
   const x = axis(0);
   const y = axis(1);
   const z = axis(2);
-  const focal = (view.scale * CAMERA_DISTANCE * cellW) / SUB_X;
+  const focal = (scale * CAMERA_DISTANCE * cellW) / SUB_X;
   const halfW = (cols * cellW) / 2;
   const halfH = rows * cellW;
   const out = new Float32Array(9);
@@ -144,6 +158,8 @@ function invert(m: Plane): Plane {
 
 /** What the last pass needs to draw the card in one frame. */
 export type CardView = {
+  /** Row-major 3x4 view matrix for the mesh of the card. */
+  matrix: Float64Array;
   mode: "none" | "lines" | "text";
   thread: Rgb;
   /** Half the size of the card, in columns. */
@@ -167,14 +183,25 @@ export function facingOf(yaw: number): number {
  * Prepares the card for one frame. Only the middle of the card decides where the text goes.
  * The characters stay on whole pixels and are never turned or squeezed, so they are readable
  * at every size. Until all of them fit on the turned card, rows of "~" stand in for them.
+ * `out` is how far the card has come out during the unwrap.
  */
-export function viewCard(card: Card, view: View, cols: number, rows: number, cellW: number, bitmap: LetterBitmap | null): CardView {
+export function viewCard(
+  card: Card,
+  view: View,
+  cols: number,
+  rows: number,
+  cellW: number,
+  bitmap: LetterBitmap | null,
+  out = 1,
+): CardView {
   const { layout } = card;
   const facing = facingOf(view.yaw);
-  const toPixels = cardToPixels(card, view, cols, rows, cellW);
+  const matrix = cardMatrix(view, out);
+  const toPixels = cardToPixels(card, matrix, view.scale, cols, rows, cellW);
   const halfWidth = cardColumns(layout) / 2;
   const [x, y] = mapPoint(toPixels, 0, 0);
-  const out: CardView = {
+  const shown: CardView = {
+    matrix,
     mode: "none",
     thread: card.thread,
     halfWidth,
@@ -186,20 +213,20 @@ export function viewCard(card: Card, view: View, cols: number, rows: number, cel
     lines: layout.lines,
     cols: layout.cols,
   };
-  if (!bitmap || facing <= FACING_LINES) return out;
+  if (!bitmap || facing <= FACING_LINES || out < 1) return shown;
 
   const textHalf = (layout.cols * bitmap.cellW) / 2;
   const left = x - mapPoint(toPixels, 0.5 - halfWidth, 0)[0];
   const right = mapPoint(toPixels, halfWidth - 0.5, 0)[0] - x;
   if (facing > FACING_TEXT && left >= textHalf && right >= textHalf) {
-    out.mode = "text";
-    out.x = Math.round(x - bitmap.width / 2);
-    out.y = Math.round(y - (layout.rows + BITMAP_PAD * 2) * bitmap.cellW);
+    shown.mode = "text";
+    shown.x = Math.round(x - bitmap.width / 2);
+    shown.y = Math.round(y - (layout.rows + BITMAP_PAD * 2) * bitmap.cellW);
   } else {
-    out.mode = "lines";
-    out.x = Math.round(mapPoint(toPixels, -layout.cols / 2, 0)[0]);
+    shown.mode = "lines";
+    shown.x = Math.round(mapPoint(toPixels, -layout.cols / 2, 0)[0]);
   }
-  return out;
+  return shown;
 }
 
 export type Reading = {

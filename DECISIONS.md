@@ -41,6 +41,16 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 - **The card has two sides.** The written one is a flat sheet, the other an ordinary glyph surface, because a flat patch between the flowers looked like a mistake from the front.
 - **No card when To, From and message are all empty.**
 
+## Unwrap
+
+- **One openness value drives the whole parcel.** `openAt` in `lib/engine/unwrap.ts` maps seconds to openness along the table in the plan. Each paper section has its own short window inside it, so they peel one after another.
+- **The flowers are held back a little longer than the paper,** so they bloom into an open wrapper instead of pushing through it.
+- **Loose petals skip glyph matching.** They are written straight into the grid of cells after pass 3, with a depth check, so each one really is a single glyph. They come off the flowers of this bouquet, in their colors.
+- **The letter grows out from behind the ribbon** near the end. It has its own view matrix, so the closed parcel can be turned without giving it away.
+- **After the reveal the bouquet swings about 24 degrees to both sides** and comes to rest after 45 seconds. A full turn would show the letter by itself, and finding it is part of the gift.
+- **Skip, Replay and reduced motion share one cross-fade:** a copy of the last picture fades out on top of the canvas.
+- **The closed parcel can be turned by dragging.** Only a tap opens it: less than 8 pixels and half a second.
+
 ## Links
 
 - **Links carry a checksum.** Deflate has none, so a damaged link could otherwise open as a slightly wrong bouquet. The last element of the tuple is a 32 bit hash of the rest.

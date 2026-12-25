@@ -2,7 +2,7 @@
  * Renders the flowers on the CPU and writes PNGs, so the look can be checked without a browser.
  *
  *   npm run snapshot              every sheet
- *   npm run snapshot species      one sheet: species, small, bouquet, garden, counts, unwrap, letter or phone
+ *   npm run snapshot species      one sheet: species, small, bouquet, garden, counts, unwrap, story, letter or phone
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
@@ -15,6 +15,7 @@ import { buildBouquet, type Arrangement } from "@/lib/engine/bouquet";
 import { viewCard } from "@/lib/engine/card";
 import { compositeCells } from "@/lib/engine/composite";
 import { renderCells } from "@/lib/engine/cpu";
+import { driftPetals, petalBuffer } from "@/lib/engine/drift";
 import { createMatcher } from "@/lib/engine/glyphs";
 import { chooseGrid } from "@/lib/engine/grid";
 import { drawLetter } from "@/lib/engine/letter";
@@ -23,6 +24,7 @@ import { hexToRgb, normalize } from "@/lib/engine/math";
 import { frame, Mesh } from "@/lib/engine/mesh";
 import { createRng } from "@/lib/engine/rng";
 import { getSpecies, SPECIES } from "@/lib/engine/species";
+import { Unwrap, fitBetween } from "@/lib/engine/unwrap";
 import type { View } from "@/lib/engine/view";
 import { LONG_MESSAGE } from "../tests/long-message";
 
@@ -143,11 +145,37 @@ function screen(bouquet: Bouquet, width: number, height: number, dpr: number, ya
   const glyphs = grid.cellW === CELL ? atlas : buildAtlas(createCanvas as unknown as CanvasFactory, "Atlas", 700, grid.cellW);
   const picture: Picture = { ...grid, dpr, top: 0, bottom: 0 };
   const reading = readingOf(scene, picture);
-  const at = viewScene(scene, picture, reading, yaw, 0.22);
+  const at = viewScene(scene, picture, reading, { yaw, pitch: 0.22 });
   const { card } = scene;
   const bitmap = card && reading && drawLetter(createCanvas as unknown as CanvasFactory, card.layout, "Letter", 400, reading.column);
-  const cells = renderCells(scene.mesh, at, grid.cols, grid.rows, createMatcher(glyphs.coverage), card && card.mesh);
+  const cells = renderCells(scene.mesh, at, grid.cols, grid.rows, createMatcher(glyphs.coverage), { card: card?.mesh });
   return compositeCells(cells, glyphs, card && viewCard(card, at, grid.cols, grid.rows, grid.cellW, bitmap), bitmap);
+}
+
+/** What the stage shows some seconds after the tap. The keyframes are exact here instead of blended. */
+function during(bouquet: Bouquet, width: number, height: number, dpr: number, seconds: number, yaw = 0): Image {
+  const scene = composeScene(bouquet);
+  const parcel = new Unwrap(bouquet, scene.mesh.positions);
+  if (seconds >= 0) parcel.start();
+  parcel.step(Math.max(0, seconds));
+  const { open, petals, letter, ...turn } = parcel.moment;
+  const grid = chooseGrid(width, height, dpr);
+  const glyphs = buildAtlas(createCanvas as unknown as CanvasFactory, "Atlas", 700, grid.cellW);
+  const picture: Picture = { ...grid, dpr, top: 0, bottom: 0 };
+  const at = viewScene(scene, picture, readingOf(scene, picture), {
+    yaw: yaw + turn.yaw,
+    pitch: 0.22,
+    roll: turn.roll,
+    letter,
+    fit: fitBetween(parcel.fit, scene.fit, open),
+  });
+  const card = scene.card && letter > 0 ? viewCard(scene.card, at, grid.cols, grid.rows, grid.cellW, null, letter) : null;
+  const cells = renderCells(buildBouquet(bouquet, { open }), at, grid.cols, grid.rows, createMatcher(glyphs.coverage), {
+    card: card && scene.card?.mesh,
+    cardMatrix: card?.matrix,
+    petals: petals === null ? null : driftPetals(parcel.petals, petals, petalBuffer()),
+  });
+  return compositeCells(cells, glyphs, card);
 }
 
 /** The bouquet with only its first few stems. */
@@ -198,11 +226,18 @@ const sheets: Record<string, () => void> = {
   },
   unwrap() {
     const images: Image[] = [];
-    for (const open of [0, 0.3, 0.5, 0.65, 0.8, 1]) {
+    for (const open of [0, 0.25, 0.4, 0.5, 0.75, 1]) {
       const mesh = buildBouquet(SAMPLE, { open });
       images.push(compositeCells(renderCells(mesh, view({ yaw: 0.4 * (1 - open), scale: (260 / 4.4) * 0.95, centerY: -0.15 }), 130, 65, match), atlas));
     }
     save("unwrap", sheet(images, 3));
+  },
+  /** The unwrap as it plays. */
+  story() {
+    const bouquet = letterTo("Mei", "Leo", LONG_MESSAGE);
+    const images: Image[] = [];
+    for (const seconds of [0.9, 1.3, 1.7, 2.1, 2.5, 2.9, 3.2, 3.5, 3.8]) images.push(during(bouquet, 1000, 760, 1, seconds));
+    save("story", sheet(images, 3));
   },
   letter() {
     const long = letterTo("Mei", "Leo", LONG_MESSAGE);

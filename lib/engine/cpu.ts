@@ -1,7 +1,9 @@
+import { PETAL_STRIDE } from "./drift";
 import { cellHash, type GlyphMatcher } from "./glyphs";
 import { LOOK, OCCLUSION_TAPS, SEAM_TAPS, rollOff } from "./look";
+import type { Vec3 } from "./math";
 import { CARD_ID, type MeshData } from "./mesh";
-import { CAMERA_DISTANCE, SUB_X, SUB_Y, viewMatrix, type View } from "./view";
+import { CAMERA_DISTANCE, SUB_X, SUB_Y, project, viewMatrix, type View } from "./view";
 
 /**
  * The same four passes as the WebGL renderer, on the CPU. Used by the unit tests, for
@@ -45,7 +47,7 @@ function createGBuffer(width: number, height: number): GBuffer {
 
 /**
  * Pass 1: z-buffered triangles with color, lambert light, ids and depth. Pass the result of an
- * earlier call as `g` to draw a second mesh into the same picture.
+ * earlier call as `g` to draw a second mesh into the same picture, and `m` if it moves on its own.
  */
 export function rasterize(
   mesh: MeshData,
@@ -53,10 +55,10 @@ export function rasterize(
   cols: number,
   rows: number,
   g = createGBuffer(cols * SUB_X, rows * SUB_Y),
+  m = viewMatrix(view),
 ): GBuffer {
   const { width, height } = g;
 
-  const m = viewMatrix(view);
   const focal = view.scale * CAMERA_DISTANCE;
   const count = mesh.vertexCount;
   const vx = new Float64Array(count);
@@ -223,15 +225,43 @@ export function toCells(g: GBuffer, tone: Float32Array, match: GlyphMatcher): Ce
   return cells;
 }
 
+/** Loose petals are not matched: each one is a single glyph in the cell where it is, if nothing hides it. */
+function scatter(cells: Cells, g: GBuffer, view: View, petals: Float32Array): void {
+  const m = viewMatrix(view);
+  for (let i = 0; i < petals.length; i += PETAL_STRIDE) {
+    const point: Vec3 = [petals[i], petals[i + 1], petals[i + 2]];
+    const { x, y } = project(view, point, g.width, g.height);
+    const col = Math.floor(x / SUB_X);
+    const row = Math.floor(y / SUB_Y);
+    if (col < 0 || row < 0 || col >= cells.cols || row >= cells.rows) continue;
+    const z = m[8] * point[0] + m[9] * point[1] + m[10] * point[2] + m[11];
+    if (g.depth[(row * SUB_Y + SUB_Y / 2) * g.width + col * SUB_X + SUB_X / 2] > z) continue;
+    const cell = row * cells.cols + col;
+    cells.glyph[cell] = petals[i + 3];
+    for (let k = 0; k < 3; k++) cells.color[cell * 3 + k] = Math.round(petals[i + 4 + k] * 255);
+  }
+}
+
+/** What can be in the picture besides the bouquet. */
+export type Extras = {
+  card?: MeshData | null;
+  /** View matrix of the card, if it differs from the one of the bouquet. */
+  cardMatrix?: Float64Array;
+  /** Loose petals, as written by `driftPetals`. */
+  petals?: Float32Array | null;
+};
+
 export function renderCells(
   mesh: MeshData,
   view: View,
   cols: number,
   rows: number,
   match: GlyphMatcher,
-  card: MeshData | null = null,
+  { card, cardMatrix, petals }: Extras = {},
 ): Cells {
   const g = rasterize(mesh, view, cols, rows);
-  if (card) rasterize(card, view, cols, rows, g);
-  return toCells(g, shade(g), match);
+  if (card) rasterize(card, view, cols, rows, g, cardMatrix);
+  const cells = toCells(g, shade(g), match);
+  if (petals) scatter(cells, g, view, petals);
+  return cells;
 }

@@ -41,12 +41,30 @@ for (const [name, yaw] of [
     const result = await page.evaluate(
       ([list, turn, message]) => {
         const { harness } = window as unknown as { harness: Harness };
-        return harness.compare(list, { yaw: turn, pitch: 0.22, roll: 0, scale: 72, centerY: -0.35 }, 120, 75, 6, message);
+        return harness.compare(list, { yaw: turn, pitch: 0.22, roll: 0, scale: 72, centerY: -0.35 }, 120, 75, 6, { message });
       },
       [stems, yaw, LONG_MESSAGE] as const,
     );
     await page.locator("#shot").screenshot({ path: `test-results/letter-${yaw.toFixed(1)}.png` });
     expect(result.paper).toBeGreaterThan(0.06);
     expect(result.pixelError).toBeLessThan(2.5);
+  });
+}
+
+for (const open of [0, 0.25, 0.5, 0.75, 1]) {
+  test(`WebGL and CPU draw the same unwrap at ${open}`, async ({ page }) => {
+    await openHarness(page);
+    const result = await page.evaluate(
+      ([list, at]) => {
+        const { harness } = window as unknown as { harness: Harness };
+        // Petals are only in the air near the end, but they have to match behind and in front of anything.
+        return harness.compare(list, { yaw: 0.3, pitch: 0.22, roll: 0.03, scale: 66, centerY: -0.3 }, 120, 75, 6, { open: at, petals: 0.7 });
+      },
+      [stems, open] as const,
+    );
+    await page.locator("#shot").screenshot({ path: `test-results/unwrap-${open}.png` });
+    expect(result.outline / result.filled).toBeLessThan(0.03);
+    expect(result.colorError).toBeLessThan(6);
+    expect(result.inkError).toBeLessThan(0.05);
   });
 }

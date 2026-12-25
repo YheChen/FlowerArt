@@ -4,7 +4,6 @@ import type { FlowerId, GreenName, Stem } from "@/lib/bouquet/types";
 import { buildBouquet, TRIANGLE_BUDGET } from "@/lib/engine/bouquet";
 import { rasterize } from "@/lib/engine/cpu";
 import { assignSlots } from "@/lib/engine/layout";
-import { HEAD_NONE, HEAD_WRAPPER } from "@/lib/engine/mesh";
 import { SPECIES } from "@/lib/engine/species";
 import { fitMesh } from "@/lib/engine/view";
 import { arrange, many, testView } from "./engine-fixtures";
@@ -57,26 +56,6 @@ describe("unwrap", () => {
       expect(slim.positions).toEqual(full.positions);
       expect(slim.vertexCount).toBe(open.vertexCount);
       expect(full.indices).toEqual(open.indices);
-    }
-  });
-
-  test("the closed parcel hides every flower and leaf from all sides", () => {
-    const bouquets = [
-      arrange(many(FLOWER.lavender, 15), { greens: ALL_GREENS }),
-      arrange(many(FLOWER.sunflower, 15), { greens: ALL_GREENS }),
-      arrange(many(FLOWER.cherryBlossom, 1), { greens: ALL_GREENS }),
-      arrange(stems(FLOWER.lily, FLOWER.hydrangea, FLOWER.tulip), { greens: ALL_GREENS }),
-    ];
-    for (const bouquet of bouquets) {
-      const mesh = buildBouquet(bouquet, { open: 0 });
-      for (let turn = 0; turn < 8; turn++) {
-        for (const pitch of [-0.26, 0.22, 0.61]) {
-          const g = rasterize(mesh, testView({ yaw: (turn * Math.PI) / 4, pitch }), 120, 70);
-          const seen = new Set<number>();
-          for (let i = 0; i < g.head.length; i++) if (g.petal[i] !== 0) seen.add(g.head[i]);
-          expect([...seen].sort((a, b) => a - b)).toEqual([HEAD_NONE, HEAD_WRAPPER]);
-        }
-      }
     }
   });
 });

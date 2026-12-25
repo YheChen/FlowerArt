@@ -37,24 +37,34 @@ function roomOf(picture: Picture): number {
   return Math.max(height / 4, height - picture.top - picture.bottom);
 }
 
+export type Pose = {
+  yaw: number;
+  pitch: number;
+  roll?: number;
+  /** The box to show while the parcel opens. Normally it is the one of the scene. */
+  fit?: Fit;
+  /** How far the letter has come out, 0 to 1. */
+  letter?: number;
+};
+
 /** Shows the whole bouquet, in the middle of what is left between the strips. */
-function wholeView(scene: Scene, picture: Picture, yaw: number, pitch: number): View {
-  const scale = fitScale(picture.cols, roomOf(picture) / (picture.cellW * 2), scene.fit) * MARGIN;
+function wholeView(scene: Scene, picture: Picture, { yaw, pitch, roll = 0, fit = scene.fit }: Pose): View {
+  const scale = fitScale(picture.cols, roomOf(picture) / (picture.cellW * 2), fit) * MARGIN;
   const down = (picture.top - picture.bottom) / 2 / (picture.cellW / SUB_X);
-  return { yaw, pitch, roll: 0, scale, centerY: scene.fit.centerY + down / scale };
+  return { yaw, pitch, roll, scale, centerY: fit.centerY + down / scale };
 }
 
 /** Text size and zoom for the letter in this picture. */
 export function readingOf(scene: Scene, picture: Picture): Reading | null {
   if (!scene.card) return null;
   const { cols, rows, cellW, dpr } = picture;
-  return readingFor(scene.card, wholeView(scene, picture, 0, 0), cols, rows, cellW, dpr, roomOf(picture));
+  return readingFor(scene.card, wholeView(scene, picture, { yaw: 0, pitch: 0 }), cols, rows, cellW, dpr, roomOf(picture));
 }
 
-/** The view for a turn of the bouquet. It moves closer while the letter turns to the viewer. */
-export function viewScene(scene: Scene, picture: Picture, reading: Reading | null, yaw: number, pitch: number): View {
-  const view = wholeView(scene, picture, yaw, pitch);
-  const near = nearness(yaw);
+/** The view for a pose of the bouquet. It moves closer while the letter turns to the viewer. */
+export function viewScene(scene: Scene, picture: Picture, reading: Reading | null, pose: Pose): View {
+  const view = wholeView(scene, picture, pose);
+  const near = nearness(pose.yaw) * (pose.letter ?? 1);
   if (!reading || !scene.card || near === 0) return view;
 
   // The picture grows around its middle. If that pushes the card over an edge, it is moved back.
@@ -67,6 +77,6 @@ export function viewScene(scene: Scene, picture: Picture, reading: Reading | nul
   const lowest = picture.rows * picture.cellW * 2 - picture.bottom - half - gap;
   const y = spot.y * pixel;
   const wanted = Math.max(highest, Math.min(lowest, y));
-  const shift = (wanted - y) / (spot.perUnit * pixel * Math.cos(pitch));
+  const shift = (wanted - y) / (spot.perUnit * pixel * Math.cos(pose.pitch));
   return { ...view, scale: lerp(view.scale, close.scale, near), centerY: view.centerY + shift * near };
 }

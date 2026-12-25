@@ -1,12 +1,15 @@
 import { buildAtlas, type Atlas, type CanvasFactory } from "./atlas";
+import type { Arrangement } from "./bouquet";
 import { Camera } from "./camera";
 import { viewCard, type Card, type CardView, type Reading } from "./card";
+import { driftPetals, petalBuffer } from "./drift";
 import { GlRenderer } from "./gl/renderer";
 import { FrameGovernor, chooseGrid, type Grid } from "./grid";
 import { attachInput } from "./input";
 import { drawLetter, type LetterBitmap } from "./letter";
 import { CanvasRenderer, type Renderer } from "./renderer";
 import { readingOf, viewScene, type Picture, type Scene } from "./scene";
+import { KEYFRAMES, Unwrap, fitBetween, type Moment, type Phase } from "./unwrap";
 import { SUB_X, type View } from "./view";
 
 export type StageOptions = {
@@ -19,6 +22,10 @@ export type StageOptions = {
   spin?: number;
   /** Called once when the first picture is on screen. */
   onReady?(): void;
+  /** Called when the parcel opens or closes, see `wrap`. */
+  onPhase?(phase: Phase): void;
+  /** Called once, when somebody has turned the letter to the front. */
+  onLetterSeen?(): void;
 };
 
 /** Space at the top and bottom that other things on the page cover, in CSS pixels. */
@@ -27,6 +34,11 @@ export type Insets = { top: number; bottom: number };
 const SOFTWARE_COLS = 72;
 const SOFTWARE_ROWS = 60;
 const LETTER_WEIGHT = 400;
+const FADE_MS = 450;
+/** How long the closed parcel shows before a replay starts. */
+const REPLAY_MS = 750;
+
+const REST: Moment = { open: 1, roll: 0, yaw: 0, letter: 1, petals: null };
 
 const createCanvas: CanvasFactory = (width, height) => {
   const canvas = document.createElement("canvas");
@@ -34,6 +46,12 @@ const createCanvas: CanvasFactory = (width, height) => {
   canvas.height = height;
   return canvas as unknown as ReturnType<CanvasFactory>;
 };
+
+/** Safari has no idle callbacks. */
+function whenIdle(work: () => void): void {
+  if (typeof requestIdleCallback === "function") requestIdleCallback(work, { timeout: 500 });
+  else setTimeout(work, 30);
+}
 
 /**
  * Owns the canvas, its size, the camera and the draw loop. It knows nothing about React and
@@ -52,6 +70,14 @@ export class Stage {
   private insets: Insets = { top: 0, bottom: 0 };
   private reading: Reading | null = null;
   private letter: { card: Card; bitmap: LetterBitmap } | null = null;
+  private parcel: Unwrap | null = null;
+  private phase: Phase = "open";
+  private letterSeen = false;
+  private readonly petals = petalBuffer();
+  /** The last picture, while it fades out on top of the canvas. */
+  private ghost: HTMLCanvasElement | null = null;
+  private replaying: ReturnType<typeof setTimeout> | undefined;
+  private readonly calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   private readonly governor = new FrameGovernor();
   private readonly observer: ResizeObserver;
   private readonly cleanup: (() => void)[] = [];
@@ -66,7 +92,7 @@ export class Stage {
     private readonly options: StageOptions,
   ) {
     this.canvas = this.createCanvas();
-    this.camera.spin = options.spin ?? 0;
+    this.camera.spin = this.calm.matches ? 0 : (options.spin ?? 0);
     this.software = options.software ?? false;
 
     try {
@@ -91,14 +117,18 @@ export class Stage {
       if (document.hidden) this.stop();
       else this.request();
     });
+    this.listen(this.calm, "change", () => {
+      if (this.calm.matches) this.camera.spin = 0;
+      if (this.parcel) this.parcel.calm = this.calm.matches;
+      this.request();
+    });
     this.cleanup.push(
       attachInput(this.canvas, {
         camera: this.camera,
         pixelsPerUnit: () => this.pixelsPerUnit(),
         changed: () => this.request(),
-        taken: () => {
-          this.camera.spin = 0;
-        },
+        taken: () => this.takeOver(),
+        tapped: () => this.unwrap(),
       }),
     );
     this.observer = new ResizeObserver(() => this.layout());
@@ -106,12 +136,77 @@ export class Stage {
     void this.loadFont();
   }
 
-  /** Replaces the picture. The camera stays where it is. */
+  /** Replaces the picture. The camera stays where it is. New flowers are not wrapped. */
   setScene(scene: Scene): void {
     // A new letter on the same flowers leaves their mesh on the GPU.
-    if (scene.mesh !== this.scene?.mesh) this.renderer?.setMesh(scene.mesh);
+    const sameFlowers = scene.mesh === this.scene?.mesh;
     this.scene = scene;
+    if (!sameFlowers) {
+      this.parcel = null;
+      this.uploadFlowers();
+    }
     this.updateCard();
+    this.report();
+  }
+
+  /** Puts the bouquet of the current scene into its closed parcel. A tap on it or `unwrap` opens it. */
+  wrap(arrangement: Arrangement): void {
+    if (!this.scene) return;
+    this.parcel = new Unwrap(arrangement, this.scene.mesh.positions, this.calm.matches);
+    this.uploadFlowers();
+    this.prepare();
+    this.report();
+    this.request();
+  }
+
+  /** Opens the parcel. Does nothing when it is already open. */
+  unwrap(): void {
+    const { parcel } = this;
+    if (parcel?.phase !== "closed") return;
+    while (this.prepareOne());
+    this.camera.spin = 0;
+    if (parcel.calm) {
+      this.fade(() => {
+        this.camera.jumpTo(0);
+        parcel.start();
+      });
+    } else {
+      this.camera.turnTo(0);
+      parcel.start();
+    }
+    this.report();
+    this.request();
+  }
+
+  /** Shows the open bouquet without the rest of the unwrap. */
+  skip(): void {
+    const { parcel } = this;
+    if (!parcel || parcel.phase === "open") return;
+    while (this.prepareOne());
+    this.fade(() => {
+      this.camera.jumpTo(0);
+      parcel.skip();
+    });
+  }
+
+  /** Closes the parcel and opens it again. */
+  replay(): void {
+    const { parcel } = this;
+    if (!parcel) return;
+    this.fade(() => {
+      this.camera.jumpTo(0);
+      parcel.reset();
+    });
+    clearTimeout(this.replaying);
+    this.replaying = setTimeout(() => this.unwrap(), REPLAY_MS);
+  }
+
+  /** Turns the bouquet to an angle, the short way round. */
+  turnTo(yaw: number): void {
+    this.takeOver();
+    if (this.calm.matches) this.fade(() => this.camera.jumpTo(yaw));
+    else this.camera.turnTo(yaw);
+    this.request();
   }
 
   /** Keeps the flowers and the letter clear of whatever covers the edges of the canvas. */
@@ -146,6 +241,8 @@ export class Stage {
   dispose(): void {
     this.disposed = true;
     this.stop();
+    clearTimeout(this.replaying);
+    this.ghost?.remove();
     this.observer.disconnect();
     for (const undo of this.cleanup) undo();
     this.renderer?.dispose();
@@ -177,9 +274,74 @@ export class Stage {
       this.software = true;
     }
     if (!this.scene) return;
-    this.renderer?.setMesh(this.scene.mesh);
+    this.uploadFlowers();
     this.renderer?.setCard(this.scene.card ? this.scene.card.mesh : null);
     this.renderer?.setLetter(this.letter ? this.letter.bitmap : null);
+  }
+
+  private uploadFlowers(): void {
+    const { scene, parcel, renderer } = this;
+    if (!scene || !renderer) return;
+    renderer.setMesh(scene.mesh, parcel ? KEYFRAMES : 1);
+    if (!parcel) return;
+    for (let slot = 0; slot < KEYFRAMES; slot++) if (parcel.frames[slot]) renderer.setKeyframe(slot, parcel.frames[slot]);
+  }
+
+  /** Builds and uploads one missing keyframe. Returns false when there was nothing left to do. */
+  private prepareOne(): boolean {
+    const slot = this.parcel ? this.parcel.prepare() : -1;
+    if (slot < 0 || !this.parcel) return false;
+    this.renderer?.setKeyframe(slot, this.parcel.frames[slot]);
+    return true;
+  }
+
+  /** Prepares the keyframes one by one, whenever the page has nothing else to do. */
+  private prepare(): void {
+    const { parcel } = this;
+    whenIdle(() => {
+      if (!this.disposed && parcel === this.parcel && this.prepareOne()) this.prepare();
+    });
+  }
+
+  /** Somebody turns the bouquet, so everything that moves the camera by itself stops. */
+  private takeOver(): void {
+    this.camera.spin = 0;
+    if (this.parcel) this.camera.yaw += this.parcel.release();
+  }
+
+  /** Changes the picture while a copy of the old one fades out on top of it. */
+  private fade(change: () => void): void {
+    this.ghost?.remove();
+    // The canvas can only be copied in the task in which it was drawn.
+    this.draw();
+    const ghost = document.createElement("canvas");
+    ghost.width = this.canvas.width;
+    ghost.height = this.canvas.height;
+    ghost.getContext("2d")?.drawImage(this.canvas, 0, 0);
+    ghost.style.cssText = this.canvas.style.cssText;
+    ghost.style.pointerEvents = "none";
+    ghost.setAttribute("aria-hidden", "true");
+    this.canvas.after(ghost);
+    this.ghost = ghost;
+    change();
+    this.draw();
+    const fading = ghost.animate({ opacity: [1, 0] }, { duration: FADE_MS, easing: "ease-in-out", fill: "forwards" });
+    fading.onfinish = () => ghost.remove();
+    this.report();
+    this.request();
+  }
+
+  /** Tells the page what happened. */
+  private report(): void {
+    const phase = this.parcel?.phase ?? "open";
+    if (phase !== this.phase) {
+      this.phase = phase;
+      this.options.onPhase?.(phase);
+    }
+    if (!this.letterSeen && phase === "open" && this.text) {
+      this.letterSeen = true;
+      this.options.onLetterSeen?.();
+    }
   }
 
   private updateCard(): void {
@@ -277,13 +439,26 @@ export class Stage {
     return { ...this.grid, dpr: this.dpr, top: this.insets.top * this.dpr, bottom: this.insets.bottom * this.dpr };
   }
 
+  private get moment(): Moment {
+    return this.parcel?.moment ?? REST;
+  }
+
   private view(scene: Scene): View {
-    return viewScene(scene, this.picture(), this.reading, this.camera.yaw, this.camera.pitch);
+    const { open, roll, yaw, letter } = this.moment;
+    return viewScene(scene, this.picture(), this.reading, {
+      yaw: this.camera.yaw + yaw,
+      pitch: this.camera.pitch,
+      roll,
+      letter,
+      fit: this.parcel ? fitBetween(this.parcel.fit, scene.fit, open) : scene.fit,
+    });
   }
 
   private cardView(scene: Scene, view: View): CardView | null {
+    const { letter } = this.moment;
+    if (!scene.card || letter === 0) return null;
     const { cols, rows, cellW } = this.grid;
-    return scene.card && viewCard(scene.card, view, cols, rows, cellW, this.letter?.bitmap ?? null);
+    return viewCard(scene.card, view, cols, rows, cellW, this.letter?.bitmap ?? null, letter);
   }
 
   private pixelsPerUnit(): number {
@@ -294,7 +469,13 @@ export class Stage {
   private draw(): void {
     if (!this.scene || !this.renderer || !this.atlas) return;
     const view = this.view(this.scene);
-    this.renderer.render(view, this.cardView(this.scene, view));
+    const { open, petals } = this.moment;
+    this.renderer.render({
+      view,
+      card: this.cardView(this.scene, view),
+      open,
+      petals: this.parcel && petals !== null ? driftPetals(this.parcel.petals, petals, this.petals) : null,
+    });
     if (this.announced) return;
     this.announced = true;
     this.canvas.dataset.ready = "";
@@ -304,9 +485,13 @@ export class Stage {
   private tick(now: number): void {
     this.raf = 0;
     const gap = this.last === 0 ? 0 : now - this.last;
-    const moving = this.camera.step(Math.min(0.05, (gap || 16) / 1000));
+    const seconds = (gap || 16) / 1000;
+    const turning = this.camera.step(Math.min(0.05, seconds));
+    // Slow devices drop frames of the unwrap instead of stretching it.
+    const playing = this.parcel?.step(Math.min(0.25, seconds)) ?? false;
     this.draw();
-    if (!moving) {
+    this.report();
+    if (!turning && !playing) {
       this.last = 0;
       this.governor.pause();
       return;

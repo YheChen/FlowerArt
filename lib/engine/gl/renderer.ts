@@ -2,14 +2,25 @@ import type { Atlas } from "../atlas";
 import type { CardView } from "../card";
 import { BACKGROUND } from "../composite";
 import type { Cells } from "../cpu";
+import { PETAL_STRIDE } from "../drift";
 import { GLYPH_COUNT } from "../glyphs";
 import { LETTER_ROWS, type LetterBitmap } from "../letter";
 import type { MeshData } from "../mesh";
-import type { Renderer } from "../renderer";
-import { CAMERA_DISTANCE, SUB_X, SUB_Y, viewMatrix, type View } from "../view";
+import type { Frame, Renderer } from "../renderer";
+import { CAMERA_DISTANCE, SUB_X, SUB_Y, viewMatrix } from "../view";
 import { MeshBuffers } from "./mesh-buffers";
 import { createFramebuffer, createProgram, createTexture, type Program } from "./program";
-import { CARD_MODES, COMPOSITE_FS, FULLSCREEN_VS, GEOMETRY_FS, GEOMETRY_VS, GLYPH_FS, SHADE_FS } from "./shaders";
+import {
+  CARD_MODES,
+  COMPOSITE_FS,
+  FULLSCREEN_VS,
+  GEOMETRY_FS,
+  GEOMETRY_VS,
+  GLYPH_FS,
+  PETAL_FS,
+  PETAL_VS,
+  SHADE_FS,
+} from "./shaders";
 
 type Targets = {
   color: WebGLTexture;
@@ -31,8 +42,10 @@ export class GlRenderer implements Renderer {
   private readonly geometry: Program;
   private readonly shade: Program;
   private readonly glyph: Program;
+  private readonly petal: Program;
   private readonly composite: Program;
   private readonly empty: WebGLVertexArrayObject;
+  private readonly petals: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer };
   private targets: Targets | null = null;
   private atlas: Atlas | null = null;
   private atlasTexture: WebGLTexture | null = null;
@@ -59,8 +72,17 @@ export class GlRenderer implements Renderer {
     this.geometry = createProgram(gl, GEOMETRY_VS, GEOMETRY_FS);
     this.shade = createProgram(gl, FULLSCREEN_VS, SHADE_FS);
     this.glyph = createProgram(gl, FULLSCREEN_VS, GLYPH_FS);
+    this.petal = createProgram(gl, PETAL_VS, PETAL_FS);
     this.composite = createProgram(gl, FULLSCREEN_VS, COMPOSITE_FS);
     this.empty = gl.createVertexArray();
+    this.petals = { vao: gl.createVertexArray(), buffer: gl.createBuffer() };
+    gl.bindVertexArray(this.petals.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.petals.buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, PETAL_STRIDE * 4, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, PETAL_STRIDE * 4, 12);
+    gl.bindVertexArray(null);
     // Ids are integers, so nothing may ever mix two pixels.
     gl.disable(gl.BLEND);
     gl.disable(gl.DITHER);
@@ -138,7 +160,7 @@ export class GlRenderer implements Renderer {
       bitmap && createTexture(gl, gl.RGBA8, bitmap.width, bitmap.height, gl.RGBA, gl.UNSIGNED_BYTE, bitmap.data);
   }
 
-  render(view: View, card: CardView | null = null, morph = 1): void {
+  render({ view, card, open, petals }: Frame): void {
     const { gl, targets, atlas } = this;
     if (!targets || !atlas || gl.isContextLost()) return;
     const w = this.cols * SUB_X;
@@ -152,11 +174,15 @@ export class GlRenderer implements Renderer {
     gl.clearBufferuiv(gl.COLOR, 1, [0, 0, 0, 0]);
     gl.clearBufferfv(gl.DEPTH, 0, [1]);
     gl.useProgram(this.geometry.handle);
-    gl.uniform4fv(this.geometry.uniform("uView"), new Float32Array(viewMatrix(view)));
+    const matrix = new Float32Array(viewMatrix(view));
+    gl.uniform4fv(this.geometry.uniform("uView"), matrix);
     const focal = view.scale * CAMERA_DISTANCE * 2;
     gl.uniform2f(this.geometry.uniform("uFocal"), focal / w, focal / h);
-    this.mesh?.draw(morph, this.geometry.uniform("uBlend"));
-    if (card) this.card?.draw(1, this.geometry.uniform("uBlend"));
+    this.mesh?.draw(open, this.geometry.uniform("uBlend"));
+    if (card) {
+      gl.uniform4fv(this.geometry.uniform("uView"), new Float32Array(card.matrix));
+      this.card?.draw(1, this.geometry.uniform("uBlend"));
+    }
     gl.disable(gl.DEPTH_TEST);
 
     gl.bindVertexArray(this.empty);
@@ -173,6 +199,19 @@ export class GlRenderer implements Renderer {
     this.bind(this.glyph, "uMeta", 1, targets.meta);
     gl.uniform4fv(this.glyph.uniform("uCoverage"), atlas.coverage);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    if (petals && petals.length > 0) {
+      gl.useProgram(this.petal.handle);
+      this.bind(this.petal, "uMeta", 1, targets.meta);
+      gl.uniform4fv(this.petal.uniform("uView"), matrix);
+      gl.uniform2f(this.petal.uniform("uFocal"), focal / w, focal / h);
+      gl.uniform2f(this.petal.uniform("uGrid"), this.cols, this.rows);
+      gl.bindVertexArray(this.petals.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.petals.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, petals, gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.POINTS, 0, petals.length / PETAL_STRIDE);
+      gl.bindVertexArray(this.empty);
+    }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
@@ -252,6 +291,8 @@ export class GlRenderer implements Renderer {
     this.setLetter(null);
     if (this.atlasTexture) gl.deleteTexture(this.atlasTexture);
     gl.deleteVertexArray(this.empty);
-    for (const program of [this.geometry, this.shade, this.glyph, this.composite]) gl.deleteProgram(program.handle);
+    gl.deleteVertexArray(this.petals.vao);
+    gl.deleteBuffer(this.petals.buffer);
+    for (const program of [this.geometry, this.shade, this.glyph, this.petal, this.composite]) gl.deleteProgram(program.handle);
   }
 }

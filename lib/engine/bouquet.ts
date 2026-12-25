@@ -74,7 +74,7 @@ export function buildBouquet(arrangement: Arrangement, options: BuildOptions = {
   };
   mesh.warp = confine(open, width);
 
-  const spread = lerp(0.55, 1, ramp(open, 0.3, 0.9));
+  const spread = lerp(0.55, 1, ramp(open, 0.35, 0.95));
   const slots = assignSlots(stems);
   for (let i = 0; i < count; i++) {
     const rng = createRng(hash32(seed, i));

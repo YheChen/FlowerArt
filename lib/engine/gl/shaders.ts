@@ -219,6 +219,41 @@ void main() {
 }
 `;
 
+/** Loose petals. Each one is a point that covers one cell of pass 3 and brings its own glyph. */
+export const PETAL_VS = `${HEAD}
+layout(location = 0) in vec3 aPos;
+/** Index of the glyph, then r, g, b. */
+layout(location = 1) in vec4 aLook;
+uniform vec4 uView[3];
+uniform vec2 uFocal;
+uniform vec2 uGrid;
+flat out vec4 vLook;
+flat out float vDepth;
+
+void main() {
+  vec4 p = vec4(aPos, 1.0);
+  vDepth = dot(uView[2], p);
+  vec2 at = vec2(dot(uView[0], p), -dot(uView[1], p)) * uFocal / (${float(CAMERA_DISTANCE)} - vDepth);
+  vec2 cell = floor((at * 0.5 + 0.5) * uGrid) + 0.5;
+  gl_Position = vec4(cell / uGrid * 2.0 - 1.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
+  vLook = aLook;
+}
+`;
+
+export const PETAL_FS = `${HEAD}
+uniform usampler2D uMeta;
+flat in vec4 vLook;
+flat in float vDepth;
+out vec4 oCell;
+
+void main() {
+  uvec4 other = texelFetch(uMeta, ivec2(gl_FragCoord.xy) * ivec2(${SUB_X}, ${SUB_Y}) + ivec2(${SUB_X / 2}, ${SUB_Y / 2}), 0);
+  if (other.x != 0u && float(other.z) * ${float(DEPTH_RANGE / 65535)} + ${float(DEPTH_MIN)} > vDepth) discard;
+  oCell = vec4(vLook.yzw, vLook.x / 255.0);
+}
+`;
+
 /** Values of uMode. */
 export const CARD_MODES = { none: 0, lines: 1, text: 2 } as const;
 

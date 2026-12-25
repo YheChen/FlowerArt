@@ -3,6 +3,9 @@ import { KEY_STEP, type Camera } from "./camera";
 /** Radius of the surface that follows the pointer, in world units. */
 const GRIP = 1.3;
 const FLICK_MS = 90;
+/** A press that is shorter and moves less than this is a tap, in ms and CSS pixels. */
+const TAP_MS = 500;
+const TAP_REACH = 8;
 const MAX_SPIN = 9;
 
 export type InputTarget = {
@@ -13,6 +16,7 @@ export type InputTarget = {
   changed(): void;
   /** The person took over. Scripted camera moves stop here. */
   taken(): void;
+  tapped(): void;
 };
 
 type Sample = { x: number; y: number; t: number };
@@ -21,13 +25,17 @@ type Sample = { x: number; y: number; t: number };
 export function attachInput(canvas: HTMLElement, target: InputTarget): () => void {
   let pointer = -1;
   let trail: Sample[] = [];
+  let pressed: Sample = { x: 0, y: 0, t: 0 };
+  let strayed = false;
 
   const down = (event: PointerEvent) => {
     if (pointer !== -1 || (event.pointerType === "mouse" && event.button !== 0)) return;
     pointer = event.pointerId;
     canvas.setPointerCapture(pointer);
     canvas.dataset.grabbed = "";
-    trail = [{ x: event.clientX, y: event.clientY, t: event.timeStamp }];
+    pressed = { x: event.clientX, y: event.clientY, t: event.timeStamp };
+    strayed = false;
+    trail = [pressed];
     target.taken();
     target.camera.grab();
   };
@@ -38,6 +46,7 @@ export function attachInput(canvas: HTMLElement, target: InputTarget): () => voi
     const unit = Math.max(1, target.pixelsPerUnit() * GRIP);
     target.camera.drag((event.clientX - before.x) / unit, (event.clientY - before.y) / unit);
     trail.push({ x: event.clientX, y: event.clientY, t: event.timeStamp });
+    if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > TAP_REACH) strayed = true;
     while (trail.length > 2 && event.timeStamp - trail[0].t > FLICK_MS) trail.shift();
     target.changed();
   };
@@ -57,8 +66,10 @@ export function attachInput(canvas: HTMLElement, target: InputTarget): () => voi
       yaw = Math.max(-MAX_SPIN, Math.min(MAX_SPIN, (last.x - first.x) / unit / seconds));
       pitch = Math.max(-2, Math.min(2, (last.y - first.y) / unit / seconds));
     }
-    target.camera.release(yaw, pitch);
+    const tapped = event.type === "pointerup" && !strayed && event.timeStamp - pressed.t < TAP_MS;
+    target.camera.release(tapped ? 0 : yaw, tapped ? 0 : pitch);
     target.changed();
+    if (tapped) target.tapped();
   };
 
   const key = (event: KeyboardEvent) => {

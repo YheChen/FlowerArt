@@ -23,9 +23,13 @@ function closedHeight(u: number): number {
   return CLOSED_TOP + 0.24 * ((u - 0.9) / 0.1);
 }
 
+/** The first section starts to peel at this openness, each one takes this long, and the last one starts this much later. */
+const PEEL = { from: 0.1, takes: 0.3, spread: 0.36 };
+
 /** How far section `g` has opened. The sections go one after another, not around the circle. */
 export function sectionOpen(g: number, open: number): number {
-  return smoothstep(open * 1.5 - (0.5 * ((g * 5) % SECTIONS)) / SECTIONS);
+  const turn = ((g * 5) % SECTIONS) / (SECTIONS - 1);
+  return smoothstep((open - PEEL.from - PEEL.spread * turn) / PEEL.takes);
 }
 
 /**
@@ -33,7 +37,7 @@ export function sectionOpen(g: number, open: number): number {
  * Working on the finished points means no flower, however tall, can poke through.
  */
 export function confine(open: number, width: number): ((x: number, y: number, z: number) => Vec3) | null {
-  const hold = 1 - ramp(open, 0.18, 0.8);
+  const hold = 1 - ramp(open, 0.25, 0.86);
   if (hold <= 0) return null;
   // Room inside the parcel at each height.
   const steps = 64;
@@ -120,7 +124,7 @@ export function addWrapper(mesh: Mesh, open: number, width: number, paper: Tones
 /** A band, a knot, two loops and two tails. The bow loosens at the start of the unwrap. */
 export function addRibbon(mesh: Mesh, open: number, tones: Tones): void {
   const { deep, light } = tones;
-  const loose = ramp(open, 0.02, 0.24);
+  const loose = ramp(open, 0, 0.18);
   mesh.grid(
     4,
     24,

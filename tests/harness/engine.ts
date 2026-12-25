@@ -5,11 +5,13 @@ import { buildAtlas, type Atlas, type CanvasFactory } from "@/lib/engine/atlas";
 import { viewCard } from "@/lib/engine/card";
 import { compositeCells } from "@/lib/engine/composite";
 import { renderCells } from "@/lib/engine/cpu";
+import { driftPetals, petalBuffer } from "@/lib/engine/drift";
 import { GlRenderer } from "@/lib/engine/gl/renderer";
 import { createMatcher } from "@/lib/engine/glyphs";
 import { drawLetter } from "@/lib/engine/letter";
 import { composeScene } from "@/lib/engine/scene";
 import { Stage, type StageOptions } from "@/lib/engine/stage";
+import { KEYFRAMES, Unwrap } from "@/lib/engine/unwrap";
 import type { View } from "@/lib/engine/view";
 
 const createCanvas: CanvasFactory = (width, height) => {
@@ -41,7 +43,12 @@ export type Comparison = {
   paper: number;
 };
 
+/** What else is in a compared picture. `open` should hit a keyframe, because only WebGL blends smoothly. */
+export type Setting = { message?: string; open?: number; petals?: number };
+
 let stage: Stage | null = null;
+/** Every phase the parcel went through since the stage was mounted. */
+let phases: string[] = [];
 
 function arrange(stems: Stem[], message = ""): Bouquet {
   const names = message ? { to: "Mei", from: "Leo" } : { to: "", from: "" };
@@ -50,15 +57,22 @@ function arrange(stems: Stem[], message = ""): Bouquet {
 
 const api = {
   /** Replaces the page with one full screen stage. Calling it again disposes the last one. */
-  async mount(stems: Stem[], options: Partial<StageOptions> = {}, message = ""): Promise<void> {
+  async mount(stems: Stem[], options: Partial<StageOptions> = {}, message = "", wrapped = false): Promise<void> {
     stage?.dispose();
+    phases = [];
     const box = document.createElement("div");
     box.style.cssText = "position:fixed;inset:0;background:#0e0c10";
     document.body.replaceChildren(box);
     await new Promise<void>((resolve) => {
-      stage = new Stage(box, { font: "'Plex Mono'", ...options, onReady: resolve });
-      stage.setScene(composeScene(arrange(stems, message)));
+      const onPhase = (phase: string) => phases.push(phase);
+      stage = new Stage(box, { font: "'Plex Mono'", ...options, onReady: resolve, onPhase });
+      const bouquet = arrange(stems, message);
+      stage.setScene(composeScene(bouquet));
+      if (wrapped) stage.wrap(bouquet);
     });
+  },
+  get phases(): string[] {
+    return phases;
   },
   get stage(): Stage {
     if (!stage) throw new Error("Nothing is mounted");
@@ -101,20 +115,29 @@ const api = {
   },
 
   /** Draws the same view with both renderers, shows them side by side and compares the cells. */
-  async compare(stems: Stem[], view: View, cols: number, rows: number, cellW: number, message = ""): Promise<Comparison> {
+  async compare(stems: Stem[], view: View, cols: number, rows: number, cellW: number, setting: Setting = {}): Promise<Comparison> {
+    const { message = "", open = 1 } = setting;
     const atlas = await loadAtlas(cellW);
-    const { mesh, card } = composeScene(arrange(stems, message));
+    const bouquet = arrange(stems, message);
+    const scene = composeScene(bouquet);
+    const { mesh } = scene;
+    // The letter comes out near the end of the unwrap.
+    const card = open === 1 ? scene.card : null;
     const bitmap = card && drawLetter(createCanvas, card.layout, "'Plex Mono'", 400, cellW);
     const sheet = card && viewCard(card, view, cols, rows, cellW, bitmap);
+    const parcel = new Unwrap(bouquet, mesh.positions);
+    while (parcel.prepare() >= 0);
+    const petals = setting.petals === undefined ? null : driftPetals(parcel.petals, setting.petals, petalBuffer());
 
     const canvas = document.createElement("canvas");
     const renderer = GlRenderer.create(canvas);
     if (!renderer) throw new Error("No WebGL2");
     renderer.setGrid(cols, rows, atlas);
-    renderer.setMesh(mesh);
+    renderer.setMesh(mesh, KEYFRAMES);
+    parcel.frames.forEach((positions, slot) => renderer.setKeyframe(slot, positions));
     renderer.setCard(card && card.mesh);
     renderer.setLetter(bitmap);
-    renderer.render(view, sheet);
+    renderer.render({ view, card: sheet, open, petals });
     const shot = document.createElement("canvas");
     shot.width = canvas.width * 2;
     shot.height = canvas.height;
@@ -125,7 +148,8 @@ const api = {
     if (error !== 0) throw new Error(`GL error ${error}`);
     renderer.dispose();
 
-    const cpu = renderCells(mesh, view, cols, rows, createMatcher(atlas.coverage), card && card.mesh);
+    const posed = { ...mesh, positions: parcel.frames[Math.round(open * (KEYFRAMES - 1))] };
+    const cpu = renderCells(posed, view, cols, rows, createMatcher(atlas.coverage), { card: card?.mesh, petals });
     const image = compositeCells(cpu, atlas, sheet, bitmap);
     const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
     ctx.putImageData(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width, image.height), canvas.width, 0);

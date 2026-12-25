@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { COLOR, FLOWER, PAPER, RIBBON } from "@/lib/bouquet/ids";
 import type { FlowerId, Stem } from "@/lib/bouquet/types";
-import type { Arrangement } from "@/lib/engine/bouquet";
+import { buildBouquet, type Arrangement } from "@/lib/engine/bouquet";
+import { rasterize } from "@/lib/engine/cpu";
 import { GLYPHS, createMatcher, normalizeCoverage } from "@/lib/engine/glyphs";
-import type { MeshData } from "@/lib/engine/mesh";
+import { HEAD_NONE, HEAD_WRAPPER, type MeshData } from "@/lib/engine/mesh";
 import type { View } from "@/lib/engine/view";
 
 const measured = JSON.parse(readFileSync("reference/glyphs.json", "utf8")) as number[][];
@@ -44,4 +45,26 @@ export function meshHash(mesh: MeshData): string {
     for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 0x01000193);
   }
   return (h >>> 0).toString(16);
+}
+
+/**
+ * Closes the parcel, looks at it from 8 sides and 3 heights, and lists every view that shows
+ * something besides paper, ribbon and the stems below the ribbon.
+ */
+export function leaksOf(arrangement: Arrangement): string[] {
+  const mesh = buildBouquet(arrangement, { open: 0 });
+  const leaks: string[] = [];
+  for (let side = 0; side < 8; side++) {
+    for (const pitch of [-0.26, 0.22, 0.61]) {
+      const g = rasterize(mesh, testView({ yaw: (side * Math.PI) / 4, pitch }), 120, 70);
+      let paper = 0;
+      let leak = 0;
+      for (let i = 0; i < g.head.length; i++) {
+        if (g.head[i] === HEAD_WRAPPER) paper++;
+        else if (g.head[i] !== HEAD_NONE) leak++;
+      }
+      if (leak > 0 || paper < 5000) leaks.push(`side ${side}, pitch ${pitch}: ${leak} samples of flowers, ${paper} of paper`);
+    }
+  }
+  return leaks;
 }

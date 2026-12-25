@@ -140,7 +140,7 @@ describe("letter on the back", () => {
         if (!scene.card || !reading) throw new Error("No letter");
         expect(reading.column / dpr, name).toBeGreaterThanOrEqual(8);
 
-        const view = viewScene(scene, picture, reading, Math.PI, 0.22);
+        const view = viewScene(scene, picture, reading, { yaw: Math.PI, pitch: 0.22 });
         const { layout } = scene.card;
         const size = { cellW: reading.column, width: (layout.cols + 2 * BITMAP_PAD) * reading.column, height: 0, data: new Uint8Array() };
         const card = viewCard(scene.card, view, cols, rows, cellW, size);
@@ -168,7 +168,7 @@ describe("letter on the back", () => {
   test("the front does not give the letter away", () => {
     const scene = composeScene(bouquet(MIXED, LONG_MESSAGE));
     const picture = pictureOf(SCREENS[0]);
-    const view = viewScene(scene, picture, readingOf(scene, picture), 0, 0.22);
+    const view = viewScene(scene, picture, readingOf(scene, picture), { yaw: 0, pitch: 0.22 });
     const g = rasterize(scene.mesh, view, picture.cols, picture.rows);
     rasterize(scene.card!.mesh, view, picture.cols, picture.rows, g);
     let filled = 0;

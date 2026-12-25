@@ -7,6 +7,16 @@ import type { LetterBitmap } from "./letter";
 import type { MeshData } from "./mesh";
 import type { View } from "./view";
 
+/** One frame. */
+export type Frame = {
+  view: View;
+  card: CardView | null;
+  /** Runs from the first keyframe at 0 to the last one at 1. */
+  open: number;
+  /** Loose petals, as written by `driftPetals`. */
+  petals: Float32Array | null;
+};
+
 /** What the stage needs from a renderer. WebGL2 is the normal one, the CPU is the fallback. */
 export type Renderer = {
   setGrid(cols: number, rows: number, atlas: Atlas): void;
@@ -16,8 +26,7 @@ export type Renderer = {
   /** The letter is a mesh of its own, so typing does not rebuild the flowers. */
   setCard(mesh: MeshData | null): void;
   setLetter(bitmap: LetterBitmap | null): void;
-  /** `morph` runs from the first keyframe at 0 to the last one at 1. */
-  render(view: View, card?: CardView | null, morph?: number): void;
+  render(frame: Frame): void;
   dispose(): void;
 };
 
@@ -73,24 +82,28 @@ export class CanvasRenderer implements Renderer {
     this.letter = bitmap;
   }
 
-  render(view: View, card: CardView | null = null, morph = 1): void {
+  render({ view, card, open, petals }: Frame): void {
     if (!this.mesh || !this.atlas || !this.match) return;
-    const cells = renderCells(this.posed(this.mesh, morph), view, this.cols, this.rows, this.match, card && this.card);
+    const cells = renderCells(this.posed(this.mesh, open), view, this.cols, this.rows, this.match, {
+      card: card && this.card,
+      cardMatrix: card?.matrix,
+      petals,
+    });
     const image = compositeCells(cells, this.atlas, card, this.letter);
     this.ctx.putImageData(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width, image.height), 0, 0);
   }
 
   /** Straight blending between keyframes is enough at this resolution. */
-  private posed(mesh: MeshData, morph: number): MeshData {
+  private posed(mesh: MeshData, open: number): MeshData {
     const last = this.keyframes.length - 1;
     if (last < 1) return mesh;
-    const x = Math.max(0, Math.min(1, morph)) * last;
+    const x = Math.max(0, Math.min(1, open)) * last;
     const k = Math.min(last - 1, Math.floor(x));
     const from = this.keyframes[k];
-    const to = this.keyframes[k + 1];
-    if (!from || !to) return mesh;
-    this.blended ??= new Float32Array(mesh.positions.length);
     const t = x - k;
+    if (t === 0) return { ...mesh, positions: from };
+    const to = this.keyframes[k + 1];
+    this.blended ??= new Float32Array(mesh.positions.length);
     for (let i = 0; i < this.blended.length; i++) this.blended[i] = from[i] + (to[i] - from[i]) * t;
     return { ...mesh, positions: this.blended };
   }
