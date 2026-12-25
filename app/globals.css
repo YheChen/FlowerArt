@@ -1,0 +1,14 @@
+:root {
+  --bg: #0e0c10;
+  --ink: #f6e8d0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
