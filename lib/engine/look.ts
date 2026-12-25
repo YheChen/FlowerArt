@@ -25,18 +25,22 @@ export const LOOK = {
   otherHead: 2.2,
 
   /** Tone curve. */
-  gain: 1.15,
-  gamma: 1.25,
+  gain: 0.95,
+  gamma: 1.9,
   toneBase: 0.5,
   toneColor: 0.7,
+  /** Rounds off the brightest tones, so white petals in full light keep their shape. */
+  shoulder: 1.5,
+  /** The tone that ends up at full density. */
+  white: 1.35,
 
   /** Cell contrast and density before glyph matching. */
   shapePower: 1.8,
   densityPower: 1.15,
 
   /** Brightness of the cell color: base plus a share of the mean tone. */
-  colorBase: 0.7,
-  colorTone: 0.65,
+  colorBase: 0.45,
+  colorTone: 0.95,
 } as const;
 
 /** Offsets in samples, find seams between petals. */
@@ -58,3 +62,8 @@ export const OCCLUSION_TAPS = [
   [3, -5],
   [-3, -5],
 ] as const;
+
+/** Soft shoulder of the tone curve. The shader has the same formula. */
+export function rollOff(tone: number): number {
+  return Math.min(1, (1 - Math.exp(-LOOK.shoulder * tone)) / (1 - Math.exp(-LOOK.shoulder * LOOK.white)));
+}

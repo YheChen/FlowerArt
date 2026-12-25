@@ -129,6 +129,7 @@ ${taps(SEAM_TAPS, "seamTap")}${taps(OCCLUSION_TAPS, "occlusionTap")}
   if (seam) light *= ${float(LOOK.seamTone)};
   float value = max(color.r, max(color.g, color.b));
   float tone = ${float(LOOK.gain)} * pow(light, ${float(LOOK.gamma)}) * (${float(LOOK.toneBase)} + ${float(LOOK.toneColor)} * value);
+  tone = (1.0 - exp(${float(-LOOK.shoulder)} * tone)) * ${float(1 / (1 - Math.exp(-LOOK.shoulder * LOOK.white)))};
   oTone = vec4(color.rgb, min(1.0, tone));
 }
 `;
@@ -202,7 +203,9 @@ void main() {
   if (glyph == 0) glyph = ${GLYPH_DOT};
 
   float gain = (${float(LOOK.colorBase)} + ${float(LOOK.colorTone)} * (sum / hits)) / max(sum, 1e-4);
-  oCell = vec4(min(vec3(1.0), color * gain), float(glyph) / 255.0);
+  // The brightest channel stops at 1 and takes the others with it, so pale petals keep their tint.
+  gain = min(gain, 1.0 / max(max(color.r, max(color.g, color.b)), 1e-4));
+  oCell = vec4(color * gain, float(glyph) / 255.0);
 }
 `;
 

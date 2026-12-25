@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { COLOR, FLOWER } from "@/lib/bouquet/ids";
-import type { Stem } from "@/lib/bouquet/types";
+import { COLOR, FLOWER, PAPER, RIBBON } from "@/lib/bouquet/ids";
+import type { FlowerId, Stem } from "@/lib/bouquet/types";
+import type { Arrangement } from "@/lib/engine/bouquet";
 import { GLYPHS, createMatcher, normalizeCoverage } from "@/lib/engine/glyphs";
 import type { MeshData } from "@/lib/engine/mesh";
 import type { View } from "@/lib/engine/view";
@@ -23,6 +24,17 @@ export const MIXED: Stem[] = [
   { f: FLOWER.sunflower, c: COLOR.yellow },
   { f: FLOWER.daisy, c: COLOR.white },
 ];
+
+export function arrange(stems: Stem[], partial: Partial<Arrangement> = {}): Arrangement {
+  return { seed: 7, stems, greens: ["babysbreath"], paper: PAPER.kraft, ribbon: RIBBON.crimson, ...partial };
+}
+
+/** The same flower several times. */
+export function many(flower: FlowerId, count: number): Stem[] {
+  const stems: Stem[] = [];
+  for (let i = 0; i < count; i++) stems.push({ f: flower, c: COLOR.pink });
+  return stems;
+}
 
 /** FNV-1a over the raw bytes, enough to tell whether two meshes are identical. */
 export function meshHash(mesh: MeshData): string {

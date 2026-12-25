@@ -2,16 +2,16 @@
  * Renders the flowers on the CPU and writes PNGs, so the look can be checked without a browser.
  *
  *   npm run snapshot              every sheet
- *   npm run snapshot species      one sheet: species, bouquet or unwrap
+ *   npm run snapshot species      one sheet: species, small, bouquet or unwrap
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import { PNG } from "pngjs";
 import { getColor } from "@/lib/bouquet/catalog";
-import { COLOR, FLOWER } from "@/lib/bouquet/ids";
-import type { ColorId, FlowerId, Stem } from "@/lib/bouquet/types";
+import { COLOR, FLOWER, PAPER, RIBBON } from "@/lib/bouquet/ids";
+import type { ColorId, FlowerId } from "@/lib/bouquet/types";
 import { buildAtlas, type Atlas, type CanvasFactory } from "@/lib/engine/atlas";
-import { buildBouquet } from "@/lib/engine/bouquet";
+import { buildBouquet, type Arrangement } from "@/lib/engine/bouquet";
 import { compositeCells } from "@/lib/engine/composite";
 import { renderCells } from "@/lib/engine/cpu";
 import { createMatcher } from "@/lib/engine/glyphs";
@@ -58,19 +58,34 @@ function view(partial: Partial<View>): View {
   return { yaw: 0, pitch: 0.22, roll: 0, scale: 90, centerY: 0, ...partial };
 }
 
-function single(f: FlowerId, c: ColorId, cols: number, rows: number, zoom: number): Image {
+/** One flower on its own, seen the way it sits in the front of a bouquet. */
+function single(f: FlowerId, c: ColorId, cols: number, rows: number, unit: number): Image {
   const species = getSpecies(f);
   const tones = getColor(c).tones;
   const mesh = new Mesh();
-  const upright = f === FLOWER.tulip;
-  const up = upright ? normalize([0.12, 0.95, 0.28]) : normalize([0.1, 0.5, 0.86]);
+  const lean = species.lean ?? 1;
+  const up = normalize([0.1, 1.35 - 0.85 * lean, 0.25 + 0.6 * lean]);
   mesh.head = 1;
-  species.build(mesh, frame(up, [0, 0, 0], 1.9), { deep: hexToRgb(tones[0]), light: hexToRgb(tones[1]) }, createRng(3));
-  const scale = ((rows * 4) / 4.4) * zoom;
-  return compositeCells(renderCells(mesh.finish(), view({ yaw: 0.3, pitch: 0, scale }), cols, rows, match), atlas);
+  species.build(mesh, frame(up, [0, 0, 0], species.headScale), { deep: hexToRgb(tones[0]), light: hexToRgb(tones[1]) }, createRng(3));
+  const data = mesh.finish();
+  let low = Infinity;
+  let high = -Infinity;
+  for (let i = 0; i < data.vertexCount; i++) {
+    low = Math.min(low, data.positions[i * 3 + 1]);
+    high = Math.max(high, data.positions[i * 3 + 1]);
+  }
+  // Tall flowers are drawn a little smaller, so they fit in their frame.
+  const scale = Math.min(unit, (rows * 4 * 0.92) / (high - low));
+  const at = view({ yaw: 0.25, pitch: 0.1, scale, centerY: (low + high) / 2 });
+  return compositeCells(renderCells(data, at, cols, rows, match), atlas);
 }
 
-const SAMPLE: Stem[] = [
+const SAMPLE: Arrangement = {
+  seed: 7,
+  greens: ["babysbreath", "eucalyptus"],
+  paper: PAPER.kraft,
+  ribbon: RIBBON.crimson,
+  stems: [
   { f: FLOWER.peony, c: COLOR.blush },
   { f: FLOWER.rose, c: COLOR.red },
   { f: FLOWER.lily, c: COLOR.pink },
@@ -83,17 +98,55 @@ const SAMPLE: Stem[] = [
   { f: FLOWER.rose, c: COLOR.coral },
   { f: FLOWER.sunflower, c: COLOR.yellow },
   { f: FLOWER.peony, c: COLOR.pink },
-];
+  ],
+};
+
+/** Mostly the flowers that SAMPLE leaves out. */
+const GARDEN: Arrangement = {
+  seed: 21,
+  greens: ["fern"],
+  paper: PAPER.sage,
+  ribbon: RIBBON.gold,
+  stems: [
+    { f: FLOWER.lavender, c: COLOR.purple },
+    { f: FLOWER.hydrangea, c: COLOR.blue },
+    { f: FLOWER.ranunculus, c: COLOR.peach },
+    { f: FLOWER.cherryBlossom, c: COLOR.blush },
+    { f: FLOWER.carnation, c: COLOR.pink },
+    { f: FLOWER.orchid, c: COLOR.white },
+    { f: FLOWER.lavender, c: COLOR.lilac },
+    { f: FLOWER.ranunculus, c: COLOR.yellow },
+    { f: FLOWER.hydrangea, c: COLOR.lilac },
+    { f: FLOWER.carnation, c: COLOR.red },
+    { f: FLOWER.rose, c: COLOR.peach },
+    { f: FLOWER.orchid, c: COLOR.purple },
+    { f: FLOWER.daisy, c: COLOR.white },
+    { f: FLOWER.lily, c: COLOR.coral },
+    { f: FLOWER.lavender, c: COLOR.purple },
+  ],
+};
+
+/** The bouquet with only its first few stems. */
+function first(arrangement: Arrangement, count: number): Arrangement {
+  return { ...arrangement, stems: arrangement.stems.slice(0, count) };
+}
 
 const sheets: Record<string, () => void> = {
+  /** Every flower large. */
   species() {
     const images: Image[] = [];
-    for (const species of SPECIES) images.push(single(species.id, species.defaultColor, 110, 55, 1.35));
-    save("species", sheet(images, 3));
+    for (const species of SPECIES) images.push(single(species.id, species.defaultColor, 100, 50, 142));
+    save("species", sheet(images, 4));
+  },
+  /** Every flower at the size it has inside a bouquet on a laptop. */
+  small() {
+    const images: Image[] = [];
+    for (const species of SPECIES) images.push(single(species.id, species.defaultColor, 60, 26, 68));
+    save("small", sheet(images, 4));
   },
   bouquet() {
     const started = performance.now();
-    const mesh = buildBouquet(SAMPLE, 7, 1);
+    const mesh = buildBouquet(SAMPLE);
     console.log(`mesh ${mesh.triangleCount} triangles, ${mesh.vertexCount} vertices, ${(performance.now() - started).toFixed(0)} ms`);
     const images: Image[] = [];
     for (const yaw of [0, 2.1, Math.PI, 4.6]) {
@@ -101,10 +154,28 @@ const sheets: Record<string, () => void> = {
     }
     save("bouquet", sheet(images, 2));
   },
+  garden() {
+    const mesh = buildBouquet(GARDEN);
+    console.log(`mesh ${mesh.triangleCount} triangles`);
+    const images: Image[] = [];
+    for (const yaw of [0, 1.6, Math.PI, 4.7]) {
+      images.push(compositeCells(renderCells(mesh, view({ yaw, scale: 95, centerY: -0.35 }), 200, 100, match), atlas));
+    }
+    save("garden", sheet(images, 2));
+  },
+  /** From a single stem to a full bouquet. */
+  counts() {
+    const images: Image[] = [];
+    for (const count of [1, 2, 3, 5, 8, 12]) {
+      const mesh = buildBouquet(first(SAMPLE, count));
+      images.push(compositeCells(renderCells(mesh, view({ scale: 62, centerY: -0.35 }), 130, 66, match), atlas));
+    }
+    save("counts", sheet(images, 3));
+  },
   unwrap() {
     const images: Image[] = [];
     for (const open of [0, 0.3, 0.5, 0.65, 0.8, 1]) {
-      const mesh = buildBouquet(SAMPLE, 7, open);
+      const mesh = buildBouquet(SAMPLE, { open });
       images.push(compositeCells(renderCells(mesh, view({ yaw: 0.4 * (1 - open), scale: (260 / 4.4) * 0.95, centerY: -0.15 }), 130, 65, match), atlas));
     }
     save("unwrap", sheet(images, 3));

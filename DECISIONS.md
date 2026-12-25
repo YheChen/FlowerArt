@@ -15,7 +15,21 @@ Choices made where the plan was open, newest section last. Each one says what wa
 - **Glyph matching rounds each sample to 8 levels before measuring distance.** The prototype cached by rounded value but measured with whichever exact value came first, so results depended on drawing order. Rounding first makes the CPU and WebGL renderers agree.
 - **One stem frame for all directions.** The prototype switched axes for nearly vertical flowers. Unwrap keyframes are blended, so the frame must turn smoothly.
 - **Brighter tone curve than the prototype.** Port the constants, then compare side by side: the prototype left most petals in the dark half of the glyph range. `lib/engine/look.ts` holds the new values. Tone follows the brightest color channel instead of luma, so red and purple flowers are as luminous as white ones.
+- **A soft shoulder on the tone curve.** `rollOff` in `look.ts` compresses the brightest tones. Without it a white petal in full light is one flat block of `@W$`.
+- **The brightest color channel limits a cell.** Clipping each channel on its own turned bright blush, peach and yellow cells white.
 - **One file of look constants for both renderers.** The CPU renderer reads `look.ts` and the shaders are generated from it, so they cannot drift apart.
+
+## Flowers and layout
+
+These rules shape every shared bouquet. Changing one changes how old links look.
+
+- **Slot rule.** Stems fill the dome from the top down in the order they were added. A tall flower (tulip, lavender, cherry blossom) in the lower two thirds trades places with the first other flower in the top third. A large one (peony, sunflower, hydrangea) in the upper half trades with the last other flower in the lower half. Trading instead of sorting keeps most stems where they are when one flower changes. See `assignSlots` in `lib/engine/layout.ts`.
+- **Heads near the top lean toward the front.** With the plain outward direction of the prototype, the top flowers only show their rim.
+- **A few stems make a slim bouquet.** Below 11 stems the dome and wrapper get narrower and the heads up to 30 percent larger, so a single rose does not sit in a half empty cone.
+- **Greens grow in the gaps.** Each sprig goes to the direction farthest from every head and from the sprigs before it, instead of the floating dots of the prototype.
+- **Everything inside the parcel is squeezed into it.** Finished points are moved inside the closed paper, so no flower can poke through, however tall it is.
+- **Detail drops in fixed steps.** `detailFor` counts the triangles of the chosen flowers and picks the first of six levels that stays below 90,000. The count never depends on the seed.
+- **The catalog takes flower names and colors from the species files,** so adding a flower means one new file, one new id and one line in the registry.
 
 ## Links
 

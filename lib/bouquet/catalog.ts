@@ -1,10 +1,8 @@
-import { COLOR, FLOWER, GREEN, PAPER, RIBBON } from "./ids";
-import type { ColorId, FlowerId, GreenName, PaperId, RibbonId } from "./types";
+import { SPECIES } from "@/lib/engine/species";
+import { COLOR, GREEN, PAPER, RIBBON } from "./ids";
+import type { ColorId, FlowerId, GreenName, PaperId, RibbonId, TonePair } from "./types";
 
-/** A deep tone for the base of a petal and a light tone for its edge. */
-export type TonePair = readonly [deep: string, light: string];
-
-export type FlowerInfo = { id: FlowerId; name: string; plural: string };
+export type FlowerInfo = { id: FlowerId; name: string; plural: string; defaultColor: ColorId; colors: readonly ColorId[] };
 export type ColorInfo = { id: ColorId; name: string; tones: TonePair };
 export type PaperInfo = { id: PaperId; name: string; tones: TonePair };
 export type RibbonInfo = {
@@ -16,29 +14,17 @@ export type RibbonInfo = {
 };
 export type GreenInfo = { id: number; key: GreenName; name: string };
 
-export const FLOWERS: readonly FlowerInfo[] = [
-  { id: FLOWER.rose, name: "rose", plural: "roses" },
-  { id: FLOWER.peony, name: "peony", plural: "peonies" },
-  { id: FLOWER.tulip, name: "tulip", plural: "tulips" },
-  { id: FLOWER.lily, name: "lily", plural: "lilies" },
-  { id: FLOWER.sunflower, name: "sunflower", plural: "sunflowers" },
-  { id: FLOWER.daisy, name: "daisy", plural: "daisies" },
-  { id: FLOWER.ranunculus, name: "ranunculus", plural: "ranunculuses" },
-  { id: FLOWER.carnation, name: "carnation", plural: "carnations" },
-  { id: FLOWER.hydrangea, name: "hydrangea", plural: "hydrangeas" },
-  { id: FLOWER.orchid, name: "orchid", plural: "orchids" },
-  { id: FLOWER.lavender, name: "lavender sprig", plural: "lavender sprigs" },
-  { id: FLOWER.cherryBlossom, name: "cherry blossom branch", plural: "cherry blossom branches" },
-];
+/** Names and colors live in each species file, so a new flower is described in one place. */
+export const FLOWERS: readonly FlowerInfo[] = SPECIES;
 
 export const COLORS: readonly ColorInfo[] = [
   { id: COLOR.red, name: "red", tones: ["#7d0618", "#ff5468"] },
-  { id: COLOR.blush, name: "blush", tones: ["#d8527f", "#ffe3ea"] },
+  { id: COLOR.blush, name: "blush", tones: ["#b03a66", "#ffdce6"] },
   { id: COLOR.pink, name: "pink", tones: ["#c21f68", "#ffb6d3"] },
   { id: COLOR.coral, name: "coral", tones: ["#d6402b", "#ffb38f"] },
   { id: COLOR.peach, name: "peach", tones: ["#d9682e", "#ffd9b0"] },
   { id: COLOR.yellow, name: "yellow", tones: ["#e08a00", "#ffe45c"] },
-  { id: COLOR.white, name: "white", tones: ["#c9b89a", "#fffdf4"] },
+  { id: COLOR.white, name: "white", tones: ["#98997f", "#fffdf4"] },
   { id: COLOR.lilac, name: "lilac", tones: ["#7d4fae", "#ead6ff"] },
   { id: COLOR.purple, name: "purple", tones: ["#5a2391", "#d3a2ff"] },
   { id: COLOR.blue, name: "blue", tones: ["#2447a8", "#a9ccff"] },

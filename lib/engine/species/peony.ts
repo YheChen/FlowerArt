@@ -8,6 +8,7 @@ export const peony: Species = {
   name: "peony",
   plural: "peonies",
   headScale: 0.8,
+  size: "large",
   defaultColor: COLOR.blush,
   colors: [COLOR.blush, COLOR.pink, COLOR.white, COLOR.coral, COLOR.red, COLOR.peach, COLOR.yellow, COLOR.lilac, COLOR.purple, COLOR.blue],
   // Many ruffled, notched petals of uneven length.

@@ -2,6 +2,9 @@ import type { ColorId, FlowerId, GreenName, PaperId, RibbonId } from "./ids";
 
 export type { ColorId, FlowerId, GreenName, PaperId, RibbonId } from "./ids";
 
+/** A deep tone for the base of a petal and a light tone for its edge, as hex colors. */
+export type TonePair = readonly [deep: string, light: string];
+
 export type Stem = { f: FlowerId; c: ColorId };
 
 export type Bouquet = {

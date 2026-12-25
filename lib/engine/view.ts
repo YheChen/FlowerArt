@@ -60,9 +60,30 @@ export function viewMatrix(view: View): Float64Array {
   return m;
 }
 
-export type Fit = { width: number; height: number };
+/** The part of the world that has to fit in the picture. */
+export type Fit = { width: number; height: number; centerY: number };
+
+/**
+ * Finds the box that holds a mesh from every side at the usual pitch. Points are treated as
+ * circles around the axis, because the bouquet turns.
+ */
+export function fitMesh(positions: Float32Array, pitch = DEFAULT_PITCH): Fit {
+  const cos = Math.cos(pitch);
+  const sin = Math.sin(pitch);
+  let side = 0;
+  let top = -Infinity;
+  let bottom = Infinity;
+  for (let i = 0; i < positions.length; i += 3) {
+    const r = Math.hypot(positions[i], positions[i + 2]);
+    const y = positions[i + 1];
+    side = Math.max(side, r);
+    top = Math.max(top, y * cos + r * sin);
+    bottom = Math.min(bottom, y * cos - r * sin);
+  }
+  return { width: side * 2, height: top - bottom, centerY: (top + bottom) / 2 / cos };
+}
 
 /** Largest scale at which a world box of the given size fits the grid. */
-export function fitScale(cols: number, rows: number, box: Fit): number {
+export function fitScale(cols: number, rows: number, box: Pick<Fit, "width" | "height">): number {
   return Math.min((cols * SUB_X) / box.width, (rows * SUB_Y) / box.height);
 }

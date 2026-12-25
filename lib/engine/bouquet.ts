@@ -1,75 +1,113 @@
-import { getColor } from "@/lib/bouquet/catalog";
-import type { Stem } from "@/lib/bouquet/types";
-import { GOLDEN, hexToRgb, mix, normalize, ramp, smoothstep, type Rgb, type Vec3 } from "./math";
-import { frame, HEAD_NONE, HEAD_WRAPPER, IDENTITY, Mesh, place, type MeshData } from "./mesh";
-import { ball, petal } from "./petal";
+import { getColor, getPaper, getRibbon } from "@/lib/bouquet/catalog";
+import type { Bouquet, FlowerId, Stem, TonePair } from "@/lib/bouquet/types";
+import { addGreens, addLeaves } from "./greens";
+import { assignSlots, BIND, headPose, shapeFor } from "./layout";
+import { hexToRgb, lerp, ramp, smoothstep, type Rgb, type Vec3 } from "./math";
+import { frame, HEAD_GREENS, HEAD_NONE, HEAD_WRAPPER, IDENTITY, Mesh, type MeshData } from "./mesh";
+import { tube } from "./petal";
 import { createRng, hash32 } from "./rng";
-import { getSpecies } from "./species";
+import { getSpecies, type Palette } from "./species";
+import { addRibbon, addWrapper, confine } from "./wrapper";
 
-function tube(mesh: Mesh, a: Vec3, b: Vec3, radius: number, color: Rgb): void {
-  const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const length = Math.hypot(d[0], d[1], d[2]);
-  const at = frame(normalize(d), a, 1);
-  mesh.grid(4, 6, (u, v) => place(at, radius * Math.cos(v * Math.PI), u * length, radius * Math.sin(v * Math.PI)), () => color);
+/** Everything about a bouquet that changes its geometry. The letter is a separate mesh. */
+export type Arrangement = Pick<Bouquet, "seed" | "stems" | "greens" | "paper" | "ribbon">;
+
+export type BuildOptions = {
+  /** 0 is the closed parcel, 1 is the open bouquet. */
+  open?: number;
+  /** Skips everything that is the same in every unwrap keyframe. */
+  positionsOnly?: boolean;
+};
+
+/** Upper limit for 15 stems of the heaviest flowers with every green. */
+export const TRIANGLE_BUDGET = 90_000;
+/** What the wrapper, ribbon, leaves, stems and all three greens need at most. */
+const FIXED_TRIANGLES = 17_000;
+/** Petals lose subdivisions in these steps until the bouquet fits. */
+const DETAIL_LEVELS = [1, 0.86, 0.74, 0.62, 0.5, 0.4];
+
+/** Random streams. Stems use their own index, so these start well above it. */
+const STREAM = { leaves: 1000, eucalyptus: 1001, fern: 1002, babysbreath: 1003 } as const;
+
+const STEM_TOP: Rgb = [0.22, 0.46, 0.18];
+const STEM_FOOT: Rgb = [0.34, 0.6, 0.26];
+
+export function palette(tones: TonePair): Palette {
+  return { deep: hexToRgb(tones[0]), light: hexToRgb(tones[1]) };
 }
 
-export function buildBouquet(stems: readonly Stem[], seed: number, open = 1): MeshData {
-  const mesh = new Mesh({ bloom: smoothstep((open - 0.45) / 0.55) });
-  const spread = 0.62 + 0.38 * ramp(open, 0.3, 0.9);
-  const n = stems.length;
-  const bind: Vec3 = [0, -1.55, 0];
-  for (let i = 0; i < n; i++) {
+const measured = new Map<string, number>();
+
+/** Triangles of one flower at a detail level. The count never depends on the seed. */
+export function trianglesOf(flower: FlowerId, detail: number): number {
+  const key = `${flower}:${detail}`;
+  let count = measured.get(key);
+  if (count === undefined) {
+    const mesh = new Mesh({ detail });
+    getSpecies(flower).build(mesh, IDENTITY, { deep: [0, 0, 0], light: [1, 1, 1] }, createRng(1));
+    count = mesh.triangleCount;
+    measured.set(key, count);
+  }
+  return count;
+}
+
+export function detailFor(stems: readonly Stem[]): number {
+  for (const detail of DETAIL_LEVELS) {
+    let total = FIXED_TRIANGLES;
+    for (const stem of stems) total += trianglesOf(stem.f, detail);
+    if (total <= TRIANGLE_BUDGET) return detail;
+  }
+  return DETAIL_LEVELS[DETAIL_LEVELS.length - 1];
+}
+
+export function buildBouquet(arrangement: Arrangement, options: BuildOptions = {}): MeshData {
+  const { stems, seed } = arrangement;
+  const { open = 1, positionsOnly = false } = options;
+  const count = stems.length;
+  const { width, head } = shapeFor(count);
+  const mesh = new Mesh({ bloom: ramp(open, 0.45, 1), detail: detailFor(stems), positionsOnly });
+
+  // Less light reaches the inside, so the flowers in front stand out from the ones behind.
+  mesh.cover = (x, y, z) => {
+    const q = Math.hypot(x / (1.1 * width), (y + 0.15) / 0.85, z / (1.1 * width));
+    return lerp(0.35, 1, smoothstep((q - 0.45) / 0.6));
+  };
+  mesh.warp = confine(open, width);
+
+  const spread = lerp(0.55, 1, ramp(open, 0.3, 0.9));
+  const slots = assignSlots(stems);
+  for (let i = 0; i < count; i++) {
     const rng = createRng(hash32(seed, i));
-    const t = (i + 0.35) / n;
-    const polar = Math.acos(1 - t * 0.93);
-    const a = i * GOLDEN;
-    const d: Vec3 = [Math.sin(polar) * Math.cos(a), Math.cos(polar), Math.sin(polar) * Math.sin(a)];
-    const radius = n < 5 ? 0.75 : 1.05;
-    const pos: Vec3 = [d[0] * radius * 1.05 * spread, d[1] * radius * 0.8 * spread - 0.05, d[2] * radius * 1.05 * spread];
-    const up = normalize([d[0], d[1] + 0.35, d[2]]);
     const species = getSpecies(stems[i].f);
-    const tones = getColor(stems[i].c).tones;
+    const { at, up, from } = headPose(slots[i], count, species.lean ?? 1);
+    const sink = species.sink ?? 0;
+    const here: Vec3 = [
+      at[0] * spread - up[0] * sink,
+      at[1] * lerp(0.7, 1, spread) - up[1] * sink,
+      at[2] * spread - up[2] * sink,
+    ];
     mesh.head = i + 1;
-    species.build(mesh, frame(up, pos, species.headScale), { deep: hexToRgb(tones[0]), light: hexToRgb(tones[1]) }, rng);
+    species.build(mesh, frame(up, here, species.headScale * head), palette(getColor(stems[i].c).tones), rng);
+
     mesh.head = HEAD_NONE;
-    tube(mesh, [pos[0] - up[0] * 0.1, pos[1] - up[1] * 0.1, pos[2] - up[2] * 0.1], bind, 0.03, [0.25, 0.5, 0.2]);
-    tube(mesh, bind, [-d[0] * 0.32, -2.35 - rng() * 0.2, -d[2] * 0.32], 0.035, [0.3, 0.55, 0.22]);
+    const neck: Vec3 = [here[0] - up[0] * 0.1, here[1] - up[1] * 0.1, here[2] - up[2] * 0.1];
+    const bend: Vec3 = [here[0] * 0.5, lerp(here[1], BIND[1], 0.45), here[2] * 0.5];
+    const reach = 0.3 * lerp(0.75, 1, width);
+    const foot: Vec3 = [-from[0] * reach, -2.3 - rng() * 0.22, -from[2] * reach];
+    tube(mesh, [neck, bend, BIND, foot], 0.034, (u) => (u < 0.7 ? STEM_TOP : STEM_FOOT), 5);
   }
-  const rng = createRng(hash32(seed, 1000));
-  for (let i = 0; i < 16; i++) {
-    const a = i * GOLDEN + 0.4;
-    petal(mesh, frame([0, 1, 0], [0, -0.55, 0], 1), {
-      th: a, r0: 0.5, length: 1.12, width: 0.4, profile: "pointed", a0: 0.7, a1: -0.35 + rng() * 0.4, cup: 0.12, nu: 10, nv: 6,
-      color: (u, v) => Math.abs(v) < 0.12 ? [0.55, 0.75, 0.4] : mix([0.1, 0.3, 0.13], [0.35, 0.62, 0.28], u * 0.6 + 0.4 * Math.abs(Math.sin(u * 22 - Math.abs(v) * 5))),
-    });
-  }
-  for (let i = 0; i < 60; i++) {
-    const a = i * GOLDEN;
-    const polar = 0.25 + 1.25 * rng();
-    const r = (1.5 + 0.18 * rng()) * spread * (open < 1 ? 0.93 : 1);
-    ball(mesh, IDENTITY, [Math.sin(polar) * Math.cos(a) * r, Math.cos(polar) * r * 0.95 - 0.05, Math.sin(polar) * Math.sin(a) * r], 0.03, [1, 1, 0.96], 1, 3);
-  }
+
+  mesh.head = HEAD_GREENS;
+  const inside = mesh.cover;
+  mesh.cover = (x, y, z) => Math.max(0.68, inside(x, y, z));
+  addLeaves(mesh, count, createRng(hash32(seed, STREAM.leaves)));
+  addGreens(mesh, arrangement.greens, count, (name) => createRng(hash32(seed, STREAM[name])));
+
+  mesh.warp = null;
+  mesh.cover = () => 1;
   mesh.head = HEAD_WRAPPER;
-  const sections = 12;
-  for (let g = 0; g < sections; g++) {
-    const k = smoothstep(open * 1.5 - (0.5 * ((g * 5) % sections)) / sections);
-    const angle = (v: number) => ((g + 0.5 + v * 0.5) * Math.PI * 2) / sections;
-    mesh.grid(18, 10, (u, v) => {
-      const a = angle(v);
-      const rOpen = 0.17 + 1.02 * Math.pow(u, 0.9) + 0.05 * u * Math.sin(a * 14);
-      const yOpen = -1.55 + 1.12 * u + 0.1 * u * Math.sin(a * 5 + 1);
-      const rClosed = u < 0.5 ? 0.17 + 1.18 * Math.sin(u * Math.PI) : 0.1 + 1.25 * Math.pow(Math.max(0, Math.cos((u - 0.5) * Math.PI)), 0.8) + 0.03 * Math.sin(a * 12);
-      const yClosed = -1.55 + 3.25 * Math.pow(u, 1.05);
-      const r = rClosed + (rOpen - rClosed) * k + Math.sin(k * Math.PI) * 0.55 * u * u;
-      const y = yClosed + (yOpen - yClosed) * k;
-      return [r * Math.cos(a), y, r * Math.sin(a)];
-    }, (u, v) => mix([0.62, 0.44, 0.27], [0.93, 0.78, 0.58], 0.25 + 0.75 * u * (0.75 + 0.25 * Math.abs(v))));
-  }
+  addWrapper(mesh, open, width, palette(getPaper(arrangement.paper).tones), (seed % 97) * 0.21);
   mesh.head = HEAD_NONE;
-  mesh.grid(4, 24, (u, v) => {
-    const a = v * Math.PI;
-    const r = 0.2 + 0.025 * Math.sin(u * Math.PI);
-    return [r * Math.cos(a), -1.63 + 0.17 * u, r * Math.sin(a)];
-  }, () => [0.85, 0.15, 0.28]);
+  addRibbon(mesh, open, palette(getRibbon(arrangement.ribbon).tones));
   return mesh.finish();
 }

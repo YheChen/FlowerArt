@@ -9,7 +9,9 @@ export const tulip: Species = {
   id: FLOWER.tulip,
   name: "tulip",
   plural: "tulips",
-  headScale: 0.72,
+  headScale: 0.86,
+  lean: 0.45,
+  size: "tall",
   defaultColor: COLOR.coral,
   colors: [COLOR.coral, COLOR.red, COLOR.yellow, COLOR.pink, COLOR.purple, COLOR.white, COLOR.peach, COLOR.blush, COLOR.lilac, COLOR.blue],
   // Six strongly wrapped petals in two whorls, with a yellow base.
@@ -24,7 +26,8 @@ export const tulip: Species = {
         width: 0.66,
         profile: "cup",
         a0: 0.25 + 0.1 * (1 - inner),
-        a1: 1.95 - 0.18 * inner,
+        // Outer tips flare a little, so the cup has a crown and not just a rim.
+        a1: 1.95 - 0.18 * inner - 0.16 * (1 - inner),
         ease: 0.42,
         wrap: 0.92,
         minR: 0.1,
@@ -34,7 +37,7 @@ export const tulip: Species = {
         nu: 14,
         nv: 10,
         color: (u, v) =>
-          mix(mix(deep, light, Math.pow(Math.abs(v), 1.6) * 0.7 + u * 0.3), THROAT, Math.max(0, 0.35 - u * 2.2)),
+          mix(mix(deep, light, Math.pow(Math.abs(v), 1.6) * 0.75 + u * 0.35), THROAT, Math.max(0, 0.35 - u * 2.2)),
       });
     }
   },

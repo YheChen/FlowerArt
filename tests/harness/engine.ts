@@ -1,13 +1,14 @@
 /** Runs in the browser during tests. Exposes the engine without shipping a test page. */
 import type { Stem } from "@/lib/bouquet/types";
+import { PAPER, RIBBON } from "@/lib/bouquet/ids";
 import { buildAtlas, type Atlas, type CanvasFactory } from "@/lib/engine/atlas";
-import { buildBouquet } from "@/lib/engine/bouquet";
+import { buildBouquet, type Arrangement } from "@/lib/engine/bouquet";
 import { compositeCells } from "@/lib/engine/composite";
 import { renderCells } from "@/lib/engine/cpu";
 import { GlRenderer } from "@/lib/engine/gl/renderer";
 import { createMatcher } from "@/lib/engine/glyphs";
 import { Stage, type StageOptions } from "@/lib/engine/stage";
-import type { View } from "@/lib/engine/view";
+import { fitMesh, type View } from "@/lib/engine/view";
 
 const createCanvas: CanvasFactory = (width, height) => {
   const canvas = document.createElement("canvas");
@@ -36,6 +37,10 @@ export type Comparison = {
 
 let stage: Stage | null = null;
 
+function arrange(stems: Stem[]): Arrangement {
+  return { seed: 7, stems, greens: ["eucalyptus", "babysbreath"], paper: PAPER.kraft, ribbon: RIBBON.crimson };
+}
+
 const api = {
   /** Replaces the page with one full screen stage. Calling it again disposes the last one. */
   async mount(stems: Stem[], options: Partial<StageOptions> = {}): Promise<void> {
@@ -45,7 +50,8 @@ const api = {
     document.body.replaceChildren(box);
     await new Promise<void>((resolve) => {
       stage = new Stage(box, { font: "'Plex Mono'", ...options, onReady: resolve });
-      stage.setScene({ mesh: buildBouquet(stems, 7, 1), box: { width: 3.6, height: 4.6 }, centerY: -0.4 });
+      const mesh = buildBouquet(arrange(stems));
+      stage.setScene({ mesh, fit: fitMesh(mesh.positions) });
     });
   },
   get stage(): Stage {
@@ -56,7 +62,7 @@ const api = {
   /** Draws the same view with both renderers, shows them side by side and compares the cells. */
   async compare(stems: Stem[], view: View, cols: number, rows: number, cellW: number): Promise<Comparison> {
     const atlas = await loadAtlas(cellW);
-    const mesh = buildBouquet(stems, 7, 1);
+    const mesh = buildBouquet(arrange(stems));
 
     const canvas = document.createElement("canvas");
     const renderer = GlRenderer.create(canvas);

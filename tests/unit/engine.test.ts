@@ -5,7 +5,7 @@ import { rasterize, renderCells, shade } from "@/lib/engine/cpu";
 import { GLYPHS, cellHash, createMatcher } from "@/lib/engine/glyphs";
 import { compose, frame, IDENTITY, Mesh, place } from "@/lib/engine/mesh";
 import { createRng, hash32 } from "@/lib/engine/rng";
-import { MIXED, meshHash, testCoverage, testMatch, testView } from "./engine-fixtures";
+import { MIXED, arrange, meshHash, testCoverage, testMatch, testView } from "./engine-fixtures";
 
 describe("frame", () => {
   test("turns +y to the given direction and keeps lengths", () => {
@@ -29,8 +29,9 @@ describe("frame", () => {
 
 describe("determinism", () => {
   test("the same bouquet gives the same mesh", () => {
-    expect(meshHash(buildBouquet(MIXED, 7))).toBe(meshHash(buildBouquet(MIXED, 7)));
-    expect(meshHash(buildBouquet(MIXED, 7))).not.toBe(meshHash(buildBouquet(MIXED, 8)));
+    const hash = meshHash(buildBouquet(arrange(MIXED)));
+    expect(meshHash(buildBouquet(arrange(MIXED)))).toBe(hash);
+    expect(meshHash(buildBouquet(arrange(MIXED, { seed: 8 })))).not.toBe(hash);
   });
 
   test("streams of nearby seeds and stems are unrelated", () => {
@@ -57,7 +58,7 @@ describe("mesh", () => {
 });
 
 describe("cpu renderer", () => {
-  const mesh = buildBouquet(MIXED, 7);
+  const mesh = buildBouquet(arrange(MIXED));
 
   test("draws every head and leaves the corners empty", () => {
     const g = rasterize(mesh, testView(), 120, 60);
@@ -110,9 +111,9 @@ describe("glyph matching", () => {
 });
 
 test("one flower does not change the others", () => {
-  const before = buildBouquet(MIXED, 7);
+  const before = buildBouquet(arrange(MIXED));
   const swapped = MIXED.map((stem, i) => (i === 1 ? { f: FLOWER.daisy, c: COLOR.pink } : stem));
-  const after = buildBouquet(swapped, 7);
+  const after = buildBouquet(arrange(swapped));
   const pick = (mesh: typeof before, head: number) => {
     const out: number[] = [];
     for (let i = 0; i < mesh.vertexCount; i++) {

@@ -1,7 +1,8 @@
 import type { Rgb, Vec3 } from "./math";
 
-/** Head id 0 is shared by stems and leaves. Flower heads start at 1. */
+/** Head id 0 is shared by stems and the ribbon. Flower heads start at 1. */
 export const HEAD_NONE = 0;
+export const HEAD_GREENS = 90;
 export const HEAD_WRAPPER = 100;
 export const HEAD_CARD = 200;
 
@@ -95,6 +96,8 @@ export class Mesh {
   head = HEAD_NONE;
   /** How much light reaches a point. The inside of a bouquet is darker than its surface. */
   cover: (x: number, y: number, z: number) => number = () => 1;
+  /** Moves every point before it is stored. Keeps the flowers inside the closed parcel. */
+  warp: ((x: number, y: number, z: number) => Vec3) | null = null;
   readonly bloom: number;
   readonly detail: number;
   readonly positionsOnly: boolean;
@@ -137,7 +140,8 @@ export class Mesh {
     let p = base * 3;
     for (let i = 0; i <= nu; i++) {
       for (let j = 0; j <= nv; j++) {
-        const at = point(i / nu, (j / nv) * 2 - 1);
+        const free = point(i / nu, (j / nv) * 2 - 1);
+        const at = this.warp ? this.warp(free[0], free[1], free[2]) : free;
         this.positions[p++] = at[0];
         this.positions[p++] = at[1];
         this.positions[p++] = at[2];

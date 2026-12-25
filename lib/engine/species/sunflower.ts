@@ -12,6 +12,7 @@ export const sunflower: Species = {
   name: "sunflower",
   plural: "sunflowers",
   headScale: 0.74,
+  size: "large",
   defaultColor: COLOR.yellow,
   colors: [COLOR.yellow, COLOR.peach, COLOR.coral, COLOR.red, COLOR.white, COLOR.pink, COLOR.blush, COLOR.lilac, COLOR.purple, COLOR.blue],
   // Ray petals around a seed disc laid out by phyllotaxis.

@@ -1,5 +1,5 @@
 import { COLOR, FLOWER } from "@/lib/bouquet/ids";
-import { GOLDEN, mix, type Rgb } from "../math";
+import { GOLDEN, mix, scaleRgb, type Rgb } from "../math";
 import { ball, petal } from "../petal";
 import type { Species } from "./types";
 
@@ -10,25 +10,30 @@ export const daisy: Species = {
   id: FLOWER.daisy,
   name: "daisy",
   plural: "daisies",
-  headScale: 0.68,
+  headScale: 0.8,
   defaultColor: COLOR.white,
   colors: [COLOR.white, COLOR.yellow, COLOR.pink, COLOR.blush, COLOR.lilac, COLOR.purple, COLOR.peach, COLOR.coral, COLOR.red, COLOR.blue],
   // Strap petals around a yellow dome.
   build(mesh, at, { deep, light }, rng) {
     const rays = 22;
+    const shadow = scaleRgb(deep, 0.75);
     for (let i = 0; i < rays; i++) {
+      const under = i % 2;
       petal(mesh, at, {
-        th: (i * Math.PI * 2) / rays,
+        th: (i * Math.PI * 2) / rays + (rng() - 0.5) * 0.05,
         r0: 0.13,
-        length: 0.5,
-        width: 0.15,
+        y0: -0.05 * under,
+        length: 0.52 - 0.05 * under + 0.04 * rng(),
+        width: 0.135,
         profile: "strap",
-        a0: 0.35,
-        a1: -0.25 + (rng() - 0.5) * 0.3,
-        cup: 0.03,
+        a0: 0.35 - 0.2 * under,
+        a1: -0.22 + (rng() - 0.5) * 0.3,
+        // The rounded back of every ray catches its own light, so rays stay apart.
+        cup: -0.05,
+        twist: 0.012,
         nu: 7,
         nv: 4,
-        color: (u) => mix(deep, light, 0.3 + 0.7 * u),
+        color: (u, v) => mix(under ? mix(shadow, light, 0.45) : light, shadow, Math.max(0, 0.75 - u * 2.6) + 0.55 * v * v),
       });
     }
     const florets = 60;

@@ -20,8 +20,10 @@ export type StageOptions = {
 };
 
 /** What a scene has to provide: a mesh and the box that should fill the picture. */
-export type Scene = { mesh: MeshData; box: Fit; centerY: number };
+export type Scene = { mesh: MeshData; fit: Fit };
 
+/** Air around the bouquet. */
+const MARGIN = 0.94;
 const SOFTWARE_COLS = 72;
 const SOFTWARE_ROWS = 60;
 
@@ -209,8 +211,8 @@ export class Stage {
       yaw: this.camera.yaw,
       pitch: this.camera.pitch,
       roll: 0,
-      scale: fitScale(this.grid.cols, this.grid.rows, scene.box),
-      centerY: scene.centerY,
+      scale: fitScale(this.grid.cols, this.grid.rows, scene.fit) * MARGIN,
+      centerY: scene.fit.centerY,
     };
   }
 

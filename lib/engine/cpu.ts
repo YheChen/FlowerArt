@@ -1,5 +1,5 @@
 import { cellHash, type GlyphMatcher } from "./glyphs";
-import { LOOK, OCCLUSION_TAPS, SEAM_TAPS } from "./look";
+import { LOOK, OCCLUSION_TAPS, SEAM_TAPS, rollOff } from "./look";
 import type { MeshData } from "./mesh";
 import { CAMERA_DISTANCE, SUB_X, SUB_Y, viewMatrix, type View } from "./view";
 
@@ -148,7 +148,7 @@ export function shade(g: GBuffer): Float32Array {
       let L = light[i] * Math.max(LOOK.occlusionFloor, 1 - LOOK.occlusionStrength * occlusion);
       if (seam) L *= LOOK.seamTone;
       const value = Math.max(color[i * 3], color[i * 3 + 1], color[i * 3 + 2]);
-      out[i] = Math.min(1, LOOK.gain * Math.pow(L, LOOK.gamma) * (LOOK.toneBase + LOOK.toneColor * value));
+      out[i] = rollOff(LOOK.gain * Math.pow(L, LOOK.gamma) * (LOOK.toneBase + LOOK.toneColor * value));
     }
   }
   return out;
@@ -188,10 +188,12 @@ export function toCells(g: GBuffer, tone: Float32Array, match: GlyphMatcher): Ce
       for (let i = 0; i < 8; i++) v[i] = Math.pow(v[i] / top, LOOK.shapePower) * density;
       const cell = r * cols + c;
       cells.glyph[cell] = match(v, cellHash(r, c));
-      const gain = ((LOOK.colorBase + LOOK.colorTone * (sum / hits)) * 255) / sum;
-      cells.color[cell * 3] = Math.min(255, red * gain);
-      cells.color[cell * 3 + 1] = Math.min(255, green * gain);
-      cells.color[cell * 3 + 2] = Math.min(255, blue * gain);
+      // The brightest channel stops at 255 and takes the others with it, so pale petals keep their tint.
+      const brightest = Math.max(red, green, blue, 1e-4);
+      const gain = 255 * Math.min((LOOK.colorBase + LOOK.colorTone * (sum / hits)) / sum, 1 / brightest);
+      cells.color[cell * 3] = red * gain;
+      cells.color[cell * 3 + 1] = green * gain;
+      cells.color[cell * 3 + 2] = blue * gain;
     }
   }
   return cells;
