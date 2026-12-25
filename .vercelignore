@@ -1,0 +1,16 @@
+# The Vercel CLI uploads this folder and does not read .gitignore.
+
+# never leaves this computer
+.env*
+/backups
+
+# not needed for the build
+/docs
+/reference
+/snapshots
+/test-results
+/playwright-report
+/coverage
+/handover.json
+next-env.d.ts
+*.tsbuildinfo
