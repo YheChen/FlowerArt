@@ -21,7 +21,7 @@ export type InputTarget = {
 
 type Sample = { x: number; y: number; t: number };
 
-/** Connects drag, flick and arrow keys to the camera. Returns a function that disconnects it. */
+/** Connects drag, flick and arrow keys to the camera. Enter and space count as a tap. Returns a function that disconnects it. */
 export function attachInput(canvas: HTMLElement, target: InputTarget): () => void {
   let pointer = -1;
   let trail: Sample[] = [];
@@ -74,6 +74,11 @@ export function attachInput(canvas: HTMLElement, target: InputTarget): () => voi
 
   const key = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!event.repeat) target.tapped();
+      return;
+    }
     let step = 0;
     if (event.key === "ArrowLeft") step = -KEY_STEP;
     if (event.key === "ArrowRight") step = KEY_STEP;

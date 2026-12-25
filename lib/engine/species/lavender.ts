@@ -39,6 +39,7 @@ export const lavender: Species = {
   id: FLOWER.lavender,
   name: "lavender sprig",
   plural: "lavender sprigs",
+  short: "lavender",
   headScale: 1,
   lean: 0.35,
   sink: 0.42,

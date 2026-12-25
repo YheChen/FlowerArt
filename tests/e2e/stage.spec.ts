@@ -13,6 +13,9 @@ const stems = [
 
 type Win = { harness: Harness };
 
+/** Small, because tests draw without a GPU. */
+test.use({ viewport: { width: 640, height: 420 } });
+
 async function mount(page: Page, options: { software?: boolean; spin?: number } = {}): Promise<void> {
   await openHarness(page);
   await page.evaluate(([list, extra]) => (window as unknown as Win).harness.mount(list, extra), [stems, options] as const);
@@ -27,6 +30,17 @@ async function inked(page: Page): Promise<number> {
   let count = 0;
   for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > 90) count++;
   return count / (width * height);
+}
+
+/** A quick drag of 60 ms. The events carry their own times, so a busy computer does not turn it into a slow one. */
+async function flick(page: Page, { from, to, y }: { from: number; to: number; y: number }): Promise<void> {
+  const client = await page.context().newCDPSession(page);
+  const start = Date.now() / 1000 - 0.1;
+  const send = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, ms: number) =>
+    client.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, timestamp: start + ms / 1000 });
+  await send("mousePressed", from, 0);
+  for (let i = 1; i <= 4; i++) await send("mouseMoved", from + ((to - from) * i) / 4, i * 12);
+  await send("mouseReleased", to, 60);
 }
 
 test("the grid follows the window and always covers whole pixels", async ({ page }) => {
@@ -60,39 +74,38 @@ test("dragging turns the bouquet with the pointer, all the way around", async ({
   let total = 0;
   for (let i = 0; i < 4; i++) {
     const before = await yawOf(page);
-    await page.mouse.move(400, 450);
+    await page.mouse.move(70, 210);
     await page.mouse.down();
-    await page.mouse.move(900, 450, { steps: 8 });
+    await page.mouse.move(570, 210, { steps: 8 });
     await page.waitForTimeout(150);
     await page.mouse.up();
     total += (await yawOf(page)) - before;
   }
   expect(total).toBeGreaterThan(Math.PI * 2);
-  await page.mouse.move(700, 100);
+  await page.mouse.move(320, 20);
   await page.mouse.down();
-  await page.mouse.move(700, 890, { steps: 8 });
+  await page.mouse.move(320, 410, { steps: 8 });
   expect(await pitchOf(page)).toBeLessThan(0.62);
   await page.mouse.up();
 });
 
 test("a flick keeps turning for a moment, then rests", async ({ page }) => {
-  // Small, because tests draw without a GPU and a flick needs quick frames.
-  await page.setViewportSize({ width: 420, height: 320 });
   await mount(page);
-  await expect(async () => {
-    await page.mouse.move(120, 160);
-    await page.mouse.down();
-    await page.mouse.move(260, 160, { steps: 3 });
-    await page.mouse.up();
-    const released = await yawOf(page);
-    await expect.poll(() => yawOf(page), { timeout: 700 }).toBeGreaterThan(released + 0.05);
-  }).toPass({ timeout: 15_000 });
-  // Slow frames stretch the glide, so this waits for rest and not for a fixed time.
+  // Noted inside the page, because a busy computer may answer the test only after the glide is over.
+  await page.evaluate(() => {
+    const { stage } = (window as unknown as Win).harness;
+    stage.canvas.addEventListener("pointerup", () => {
+      stage.canvas.dataset.released = String(stage.camera.yaw);
+    });
+  });
+  await flick(page, { from: 120, to: 280, y: 160 });
   await expect(async () => {
     const before = await yawOf(page);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
     expect(await yawOf(page)).toBe(before);
   }).toPass({ timeout: 15_000 });
+  const released = Number(await page.locator("canvas").getAttribute("data-released"));
+  expect(await yawOf(page)).toBeGreaterThan(released + 0.2);
 });
 
 test("arrow keys turn by 15 degrees", async ({ page }) => {
@@ -131,9 +144,13 @@ test("mounting twice leaves one working canvas", async ({ page }) => {
 
 test("without WebGL2 the CPU draws a smaller picture", async ({ page }) => {
   await mount(page, { software: true });
-  const { cols, rows } = await page.evaluate(() => (window as unknown as Win).harness.stage.size);
-  expect(cols).toBeLessThanOrEqual(72);
-  expect(rows).toBeLessThanOrEqual(60);
+  for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 640, height: 420 }]) {
+    await page.setViewportSize(size);
+    await expect.poll(() => page.evaluate(() => document.querySelector("canvas")!.width / window.innerWidth)).toBeGreaterThan(0.9);
+    const { cols, rows } = await page.evaluate(() => (window as unknown as Win).harness.stage.size);
+    expect(cols).toBeLessThanOrEqual(72);
+    expect(rows).toBeLessThanOrEqual(60);
+  }
   expect(await inked(page)).toBeGreaterThan(0.02);
   await page.screenshot({ path: "test-results/software.png" });
 });

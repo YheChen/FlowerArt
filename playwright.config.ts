@@ -10,7 +10,8 @@ export default defineConfig({
   fullyParallel: true,
   workers: process.env.CI ? 2 : 4,
   reporter: [["list"]],
-  use: { baseURL, trace: "retain-on-failure" },
+  // A click on something that is not there should fail soon and not use up the whole test.
+  use: { baseURL, trace: "retain-on-failure", actionTimeout: 10_000 },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
   ],

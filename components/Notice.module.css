@@ -1,0 +1,21 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: 32px 24px;
+  text-align: center;
+}
+
+.title {
+  max-width: 34ch;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.text {
+  max-width: 44ch;
+  margin: 16px 0 32px;
+  color: var(--dim);
+}

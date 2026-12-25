@@ -1,27 +1,56 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
 import { describeBouquet } from "@/lib/bouquet/describe";
 import type { Bouquet } from "@/lib/bouquet/types";
-import { composeScene } from "@/lib/engine/scene";
-import { Stage } from "@/lib/engine/stage";
+import { FONT } from "@/lib/client/kit";
+import { buildBouquet } from "@/lib/engine/bouquet";
+import type { MeshData } from "@/lib/engine/mesh";
+import { withLetter } from "@/lib/engine/scene";
+import { Stage, type Insets } from "@/lib/engine/stage";
+import type { Phase } from "@/lib/engine/unwrap";
 import styles from "./BouquetCanvas.module.css";
 
 type Props = {
   bouquet: Bouquet;
+  /** Hides the flowers in a closed parcel until somebody opens it. */
+  wrapped?: boolean;
   /** Slow rotation in radians per second, until somebody takes over. */
   spin?: number;
+  /** Strips at the top and bottom that something else covers, in CSS pixels. */
+  insets?: Insets;
+  /** What a screen reader says. Normally a description of the flowers. */
+  label?: string;
   className?: string;
+  /** Receives the engine, for buttons that turn or open the bouquet. */
+  ref?: Ref<Stage | null>;
+  onPhase?(phase: Phase): void;
+  onBackSeen?(): void;
 };
 
+/** Everything except the letter. While it stays the same, the flowers do not have to be built again. */
+function flowersKey({ seed, stems, greens, paper, ribbon }: Bouquet): string {
+  return JSON.stringify([seed, stems, greens, paper, ribbon]);
+}
+
 /** Thin wrapper around the engine. It creates a stage on mount and frees it on unmount. */
-export function BouquetCanvas({ bouquet, spin = 0, className }: Props) {
+export function BouquetCanvas({ bouquet, wrapped = false, spin = 0, insets, label, className, ref, onPhase, onBackSeen }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
+  const flowers = useRef<{ key: string; mesh: MeshData } | null>(null);
 
-  useEffect(() => {
+  const changePhase = useEffectEvent((phase: Phase) => onPhase?.(phase));
+  const seeBack = useEffectEvent(() => onBackSeen?.());
+
+  // A layout effect, so the stage exists before the effects of the page around it run.
+  useLayoutEffect(() => {
     if (!box.current) return;
-    const created = new Stage(box.current, { font: "'Plex Mono'", spin });
+    const created = new Stage(box.current, {
+      font: FONT,
+      spin,
+      onPhase: (phase) => changePhase(phase),
+      onBackSeen: () => seeBack(),
+    });
     created.canvas.setAttribute("role", "img");
     stage.current = created;
     return () => {
@@ -30,11 +59,22 @@ export function BouquetCanvas({ bouquet, spin = 0, className }: Props) {
     };
   }, [spin]);
 
+  useImperativeHandle<Stage | null, Stage | null>(ref, () => stage.current);
+
   useEffect(() => {
-    if (!stage.current) return;
-    stage.current.canvas.setAttribute("aria-label", describeBouquet(bouquet));
-    stage.current.setScene(composeScene(bouquet));
-  }, [bouquet, spin]);
+    if (insets) stage.current?.setInsets(insets);
+  }, [insets, spin]);
+
+  useEffect(() => {
+    const key = flowersKey(bouquet);
+    if (flowers.current?.key !== key) flowers.current = { key, mesh: buildBouquet(bouquet) };
+    stage.current?.setScene(withLetter(flowers.current.mesh, bouquet));
+    if (wrapped) stage.current?.wrap(bouquet);
+  }, [bouquet, wrapped, spin]);
+
+  useEffect(() => {
+    stage.current?.canvas.setAttribute("aria-label", label ?? describeBouquet(bouquet));
+  }, [bouquet, label, spin]);
 
   return <div ref={box} className={`${styles.box} ${className ?? ""}`} />;
 }

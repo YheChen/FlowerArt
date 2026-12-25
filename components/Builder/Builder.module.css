@@ -1,0 +1,307 @@
+.page {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+}
+
+/* Stays in view while the controls scroll past. */
+.preview {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100svh;
+  border-right: 1px solid var(--rule);
+  background: var(--bg);
+}
+
+.canvas {
+  flex: 1;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 8px;
+}
+
+.home {
+  margin-right: auto;
+}
+
+.panel {
+  container-type: inline-size;
+  min-width: 0;
+  margin: 0 32px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px 0 40px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.section:last-child {
+  border-bottom: 0;
+}
+
+.heading {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.note,
+.legend,
+.counter {
+  color: var(--dim);
+}
+
+.legend {
+  margin-bottom: 4px;
+}
+
+.flowers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.flowers li {
+  display: flex;
+}
+
+.flower {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 4px 12px;
+  border: 1px solid var(--rule);
+  background: none;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.flower:active:enabled {
+  border-color: var(--accent);
+}
+
+.flower:disabled {
+  color: var(--edge);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .flower:hover:enabled {
+    border-color: var(--edge);
+  }
+
+  .stem:hover {
+    border-color: var(--rule);
+  }
+}
+
+.count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 24px;
+  padding: 2px 6px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.stems {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 56px);
+  gap: 4px;
+}
+
+.stem {
+  position: relative;
+  width: 56px;
+  padding: 3px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stem:has(:checked) {
+  border-color: var(--accent);
+}
+
+.stem:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.current span {
+  display: inline-block;
+}
+
+.current span::first-letter {
+  text-transform: uppercase;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swap {
+  flex: 1 1 180px;
+}
+
+.greens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.green {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.green input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+
+.letter {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.letter label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.message,
+.counter {
+  grid-column: 1 / -1;
+}
+
+.message textarea {
+  resize: vertical;
+}
+
+.counter {
+  margin-top: -8px;
+  text-align: right;
+}
+
+.link {
+  display: flex;
+  gap: 8px;
+}
+
+.link input {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.link button {
+  flex: none;
+}
+
+.status {
+  min-height: 1.5em;
+}
+
+/* Three columns where a name would not fit into a quarter of the width. */
+@container (max-width: 319px) {
+  .flowers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 479px) {
+  .flower {
+    padding: 4px 0 8px;
+    font-size: 0.75rem;
+  }
+
+  .letter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actions > * {
+    flex: 1 1 40%;
+  }
+
+  .actions > .wide {
+    flex-basis: 100%;
+  }
+}
+
+/* Phones and narrow windows: the preview on top, the controls below. */
+@media (max-width: 999px) {
+  /* Fields that get the focus stay clear of the preview. */
+  :global(html):has(.preview) {
+    scroll-padding-top: calc(45svh + 32px);
+  }
+
+  .page {
+    display: block;
+  }
+
+  .preview {
+    height: 45vh;
+    height: 45svh;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .toolbar {
+    justify-content: space-between;
+    padding: 0;
+  }
+
+  .home {
+    margin-right: 0;
+  }
+
+  .panel {
+    margin: 0 16px;
+  }
+
+  .section {
+    padding: 24px 0 32px;
+  }
+}
+
+@media (max-width: 519px) {
+  .home {
+    display: none;
+  }
+}

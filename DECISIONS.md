@@ -51,6 +51,25 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 - **Skip, Replay and reduced motion share one cross-fade:** a copy of the last picture fades out on top of the canvas.
 - **The closed parcel can be turned by dragging.** Only a tap opens it: less than 8 pixels and half a second.
 
+## Builder
+
+- **It starts with an empty wrapper.** Picking flowers is the point. "Surprise me" is one tap away for everybody else.
+- **A second rose gets the color of the last rose.** Three white roses are one tap, one color and two more taps.
+- **Swapping a flower keeps a color that was picked by hand,** but a color that came with the flower goes with it. A white daisy turns into a yellow sunflower.
+- **Undo covers every change.** Typing in one field counts as a single step. Inside a text field, the shortcut stays with the browser.
+- **The preview turns back to the front** when the focus moves from the letter to another control, or when the flowers change.
+- **"Surprise me", "Turn around" and "Undo" sit below the preview.** On a small phone, buttons on top of the picture covered the letter.
+- **The two columns start at 1000 px.** Below that, four flowers do not fit next to each other in the right column.
+- **Thumbnails are drawn by the CPU renderer** in idle time, at the exact size of their button, and kept in memory.
+- **"Copy as text" adds the letter below the flowers** and is 64 characters wide, so mail programs do not wrap it.
+- **The PNG shows the front only,** 1560 by 1872 pixels, whatever the size of the window is.
+
+## Gift
+
+- **Nothing gives the surprise away while the parcel is closed.** The page title, the preview image and the description for screen readers only mention a parcel.
+- **The text below the bouquet keeps the same height in every phase,** so the bouquet never jumps when a button changes.
+- **"Read the letter" shows as soon as the parcel is open,** as the plan asks. The hint about the back goes away once the back was turned to the front.
+
 ## Links
 
 - **Links carry a checksum.** Deflate has none, so a damaged link could otherwise open as a slightly wrong bouquet. The last element of the tuple is a 32 bit hash of the rest.

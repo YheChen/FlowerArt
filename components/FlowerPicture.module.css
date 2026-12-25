@@ -1,0 +1,13 @@
+.box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+
+.box canvas {
+  flex: none;
+  image-rendering: pixelated;
+}

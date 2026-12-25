@@ -2,28 +2,28 @@
  * Renders the flowers on the CPU and writes PNGs, so the look can be checked without a browser.
  *
  *   npm run snapshot              every sheet
- *   npm run snapshot species      one sheet: species, small, bouquet, garden, counts, unwrap, story, letter or phone
+ *   npm run snapshot species      one sheet: species, small, thumbs, empty, surprise, bouquet, garden, counts, unwrap, story, letter or phone
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import { PNG } from "pngjs";
 import { getColor } from "@/lib/bouquet/catalog";
 import { COLOR, FLOWER, PAPER, RIBBON } from "@/lib/bouquet/ids";
+import { PRESETS } from "@/lib/bouquet/presets";
 import type { Bouquet, ColorId, FlowerId } from "@/lib/bouquet/types";
-import { buildAtlas, type Atlas, type CanvasFactory } from "@/lib/engine/atlas";
+import type { CanvasFactory } from "@/lib/engine/atlas";
 import { buildBouquet, type Arrangement } from "@/lib/engine/bouquet";
 import { viewCard } from "@/lib/engine/card";
 import { compositeCells } from "@/lib/engine/composite";
 import { renderCells } from "@/lib/engine/cpu";
 import { driftPetals, petalBuffer } from "@/lib/engine/drift";
-import { createMatcher } from "@/lib/engine/glyphs";
 import { chooseGrid } from "@/lib/engine/grid";
-import { drawLetter } from "@/lib/engine/letter";
 import { composeScene, readingOf, viewScene, type Picture } from "@/lib/engine/scene";
 import { hexToRgb, normalize } from "@/lib/engine/math";
 import { frame, Mesh } from "@/lib/engine/mesh";
 import { createRng } from "@/lib/engine/rng";
 import { getSpecies, SPECIES } from "@/lib/engine/species";
+import { createPen, drawPortrait, drawScene, type Image, type Kit } from "@/lib/engine/still";
 import { Unwrap, fitBetween } from "@/lib/engine/unwrap";
 import type { View } from "@/lib/engine/view";
 import { LONG_MESSAGE } from "../tests/long-message";
@@ -34,10 +34,8 @@ const CELL = Number(process.env.CELL ?? 6);
 GlobalFonts.registerFromPath(FONT, "Atlas");
 GlobalFonts.registerFromPath("app/fonts/plex-mono-latin-400.woff2", "Letter");
 
-const atlas: Atlas = buildAtlas(createCanvas as unknown as CanvasFactory, "Atlas", 700, CELL);
-const match = createMatcher(atlas.coverage);
-
-type Image = { width: number; height: number; data: Uint8ClampedArray };
+const KIT: Kit = { createCanvas: createCanvas as unknown as CanvasFactory, glyphFont: "Atlas", letterFont: "Letter" };
+const { atlas, match } = createPen(KIT, CELL);
 
 function sheet(images: Image[], columns: number): Image {
   const w = images[0].width;
@@ -140,16 +138,8 @@ function letterTo(to: string, from: string, message: string, arrangement: Arrang
 
 /** Exactly what the stage shows on a screen of this size. */
 function screen(bouquet: Bouquet, width: number, height: number, dpr: number, yaw: number): Image {
-  const scene = composeScene(bouquet);
-  const grid = chooseGrid(width, height, dpr);
-  const glyphs = grid.cellW === CELL ? atlas : buildAtlas(createCanvas as unknown as CanvasFactory, "Atlas", 700, grid.cellW);
-  const picture: Picture = { ...grid, dpr, top: 0, bottom: 0 };
-  const reading = readingOf(scene, picture);
-  const at = viewScene(scene, picture, reading, { yaw, pitch: 0.22 });
-  const { card } = scene;
-  const bitmap = card && reading && drawLetter(createCanvas as unknown as CanvasFactory, card.layout, "Letter", 400, reading.column);
-  const cells = renderCells(scene.mesh, at, grid.cols, grid.rows, createMatcher(glyphs.coverage), { card: card?.mesh });
-  return compositeCells(cells, glyphs, card && viewCard(card, at, grid.cols, grid.rows, grid.cellW, bitmap), bitmap);
+  const picture: Picture = { ...chooseGrid(width, height, dpr), dpr, top: 0, bottom: 0 };
+  return drawScene(KIT, composeScene(bouquet), picture, { yaw, pitch: 0.22 });
 }
 
 /** What the stage shows some seconds after the tap. The keyframes are exact here instead of blended. */
@@ -160,7 +150,7 @@ function during(bouquet: Bouquet, width: number, height: number, dpr: number, se
   parcel.step(Math.max(0, seconds));
   const { open, petals, letter, ...turn } = parcel.moment;
   const grid = chooseGrid(width, height, dpr);
-  const glyphs = buildAtlas(createCanvas as unknown as CanvasFactory, "Atlas", 700, grid.cellW);
+  const pen = createPen(KIT, grid.cellW);
   const picture: Picture = { ...grid, dpr, top: 0, bottom: 0 };
   const at = viewScene(scene, picture, readingOf(scene, picture), {
     yaw: yaw + turn.yaw,
@@ -170,12 +160,12 @@ function during(bouquet: Bouquet, width: number, height: number, dpr: number, se
     fit: fitBetween(parcel.fit, scene.fit, open),
   });
   const card = scene.card && letter > 0 ? viewCard(scene.card, at, grid.cols, grid.rows, grid.cellW, null, letter) : null;
-  const cells = renderCells(buildBouquet(bouquet, { open }), at, grid.cols, grid.rows, createMatcher(glyphs.coverage), {
+  const cells = renderCells(buildBouquet(bouquet, { open }), at, grid.cols, grid.rows, pen.match, {
     card: card && scene.card?.mesh,
     cardMatrix: card?.matrix,
     petals: petals === null ? null : driftPetals(parcel.petals, petals, petalBuffer()),
   });
-  return compositeCells(cells, glyphs, card);
+  return compositeCells(cells, pen.atlas, card);
 }
 
 /** The bouquet with only its first few stems. */
@@ -195,6 +185,23 @@ const sheets: Record<string, () => void> = {
     const images: Image[] = [];
     for (const species of SPECIES) images.push(single(species.id, species.defaultColor, 60, 26, 68));
     save("small", sheet(images, 4));
+  },
+  /** Pictures for the flower buttons. */
+  thumbs() {
+    const images: Image[] = [];
+    for (const species of SPECIES) images.push(drawPortrait({ atlas, match }, species.id, species.defaultColor, 36, 18));
+    save("thumbs", sheet(images, 6));
+  },
+  /** Every combination of "Surprise me". */
+  surprise() {
+    const images: Image[] = [];
+    for (const { stems, greens, paper, ribbon } of PRESETS) {
+      images.push(screen(letterTo("", "", "", { seed: 11, stems: [...stems], greens: [...greens], paper, ribbon }), 560, 520, 1, 0));
+    }
+    save("surprise", sheet(images, 5));
+  },
+  empty() {
+    save("empty", screen(letterTo("", "", "", { ...SAMPLE, stems: [], greens: [] }), 900, 760, 1, 0));
   },
   bouquet() {
     const started = performance.now();

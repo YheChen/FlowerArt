@@ -1,0 +1,97 @@
+/* Buttons and fields that every screen shares. Each one is at least 44 px tall. */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--ink);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.button:active {
+  background: var(--rule);
+}
+
+.button:disabled {
+  border-color: var(--rule);
+  background: var(--bg);
+  color: var(--edge);
+  cursor: default;
+}
+
+.primary {
+  composes: button;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.primary:active {
+  background: var(--ink);
+}
+
+/** A button without a border, for things that matter less. */
+.quiet {
+  composes: button;
+  border-color: transparent;
+  background: none;
+  color: var(--dim);
+}
+
+.quiet:active {
+  background: none;
+  color: var(--ink);
+}
+
+.quiet:disabled {
+  border-color: transparent;
+  background: none;
+  color: var(--edge);
+}
+
+.field {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.field::placeholder {
+  color: var(--dim);
+  opacity: 1;
+}
+
+/* Only for pointers that can hover. On touch screens the color would stay after a tap. */
+@media (hover: hover) {
+  .button:hover:enabled,
+  a.button:hover,
+  .field:hover {
+    border-color: var(--ink);
+  }
+
+  .primary:hover:enabled,
+  a.primary:hover {
+    border-color: var(--ink);
+    background: var(--ink);
+  }
+
+  .quiet:hover:enabled,
+  a.quiet:hover {
+    border-color: transparent;
+    color: var(--ink);
+  }
+}

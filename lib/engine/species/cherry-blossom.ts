@@ -47,6 +47,7 @@ export const cherryBlossom: Species = {
   id: FLOWER.cherryBlossom,
   name: "cherry blossom branch",
   plural: "cherry blossom branches",
+  short: "cherry blossom",
   headScale: 0.95,
   lean: 0.35,
   sink: 0.55,

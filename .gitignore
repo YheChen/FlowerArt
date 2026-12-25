@@ -5,6 +5,8 @@
 /.next/
 /out/
 next-env.d.ts
+# next dev writes this file again on every start
+/AGENTS.md
 *.tsbuildinfo
 
 # tests and local output

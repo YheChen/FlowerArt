@@ -1,7 +1,7 @@
 import { buildAtlas, type Atlas, type CanvasFactory } from "./atlas";
 import type { Arrangement } from "./bouquet";
 import { Camera } from "./camera";
-import { viewCard, type Card, type CardView, type Reading } from "./card";
+import { nearness, viewCard, type Card, type CardView, type Reading } from "./card";
 import { driftPetals, petalBuffer } from "./drift";
 import { GlRenderer } from "./gl/renderer";
 import { FrameGovernor, chooseGrid, type Grid } from "./grid";
@@ -24,8 +24,8 @@ export type StageOptions = {
   onReady?(): void;
   /** Called when the parcel opens or closes, see `wrap`. */
   onPhase?(phase: Phase): void;
-  /** Called once, when somebody has turned the letter to the front. */
-  onLetterSeen?(): void;
+  /** Called once, when somebody has turned the back of the open bouquet to the front. */
+  onBackSeen?(): void;
 };
 
 /** Space at the top and bottom that other things on the page cover, in CSS pixels. */
@@ -35,6 +35,9 @@ const SOFTWARE_COLS = 72;
 const SOFTWARE_ROWS = 60;
 const LETTER_WEIGHT = 400;
 const FADE_MS = 450;
+/** The most time one frame can stand for, in seconds. */
+const LONGEST_STEP = 0.25;
+const CAMERA_STEP = 0.05;
 /** How long the closed parcel shows before a replay starts. */
 const REPLAY_MS = 750;
 
@@ -72,7 +75,7 @@ export class Stage {
   private letter: { card: Card; bitmap: LetterBitmap } | null = null;
   private parcel: Unwrap | null = null;
   private phase: Phase = "open";
-  private letterSeen = false;
+  private backSeen = false;
   private readonly petals = petalBuffer();
   /** The last picture, while it fades out on top of the canvas. */
   private ghost: HTMLCanvasElement | null = null;
@@ -338,10 +341,16 @@ export class Stage {
       this.phase = phase;
       this.options.onPhase?.(phase);
     }
-    if (!this.letterSeen && phase === "open" && this.text) {
-      this.letterSeen = true;
-      this.options.onLetterSeen?.();
+    if (!this.backSeen && phase === "open" && this.backShows()) {
+      this.backSeen = true;
+      this.options.onBackSeen?.();
     }
+  }
+
+  /** Whether the back faces the viewer. If there is a letter, its text has to be readable. */
+  private backShows(): boolean {
+    if (this.scene?.card) return this.text !== null;
+    return nearness(this.camera.yaw + this.moment.yaw) > 0.5;
   }
 
   private updateCard(): void {
@@ -424,10 +433,7 @@ export class Stage {
   }
 
   private softwareGrid(width: number, height: number): Grid {
-    const cellW = Math.max(
-      3,
-      Math.floor(Math.max((width * this.dpr) / SOFTWARE_COLS, (height * this.dpr) / SOFTWARE_ROWS / 2)),
-    );
+    const cellW = Math.max(3, Math.ceil(Math.max((width * this.dpr) / SOFTWARE_COLS, (height * this.dpr) / SOFTWARE_ROWS / 2)));
     return {
       cellW,
       cols: Math.max(1, Math.floor((width * this.dpr) / cellW)),
@@ -485,10 +491,12 @@ export class Stage {
   private tick(now: number): void {
     this.raf = 0;
     const gap = this.last === 0 ? 0 : now - this.last;
-    const seconds = (gap || 16) / 1000;
-    const turning = this.camera.step(Math.min(0.05, seconds));
-    // Slow devices drop frames of the unwrap instead of stretching it.
-    const playing = this.parcel?.step(Math.min(0.25, seconds)) ?? false;
+    // Slow devices drop frames instead of stretching every motion.
+    const seconds = Math.min(LONGEST_STEP, (gap || 16) / 1000);
+    let turning = false;
+    // The springs of the camera need short steps to stay calm.
+    for (let left = seconds; left > 0; left -= CAMERA_STEP) turning = this.camera.step(Math.min(CAMERA_STEP, left));
+    const playing = this.parcel?.step(seconds) ?? false;
     this.draw();
     this.report();
     if (!turning && !playing) {

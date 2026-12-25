@@ -2,7 +2,14 @@ import { SPECIES } from "@/lib/engine/species";
 import { COLOR, GREEN, PAPER, RIBBON } from "./ids";
 import type { ColorId, FlowerId, GreenName, PaperId, RibbonId, TonePair } from "./types";
 
-export type FlowerInfo = { id: FlowerId; name: string; plural: string; defaultColor: ColorId; colors: readonly ColorId[] };
+export type FlowerInfo = {
+  id: FlowerId;
+  name: string;
+  plural: string;
+  short?: string;
+  defaultColor: ColorId;
+  colors: readonly ColorId[];
+};
 export type ColorInfo = { id: ColorId; name: string; tones: TonePair };
 export type PaperInfo = { id: PaperId; name: string; tones: TonePair };
 export type RibbonInfo = {

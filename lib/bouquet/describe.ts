@@ -1,10 +1,15 @@
 import { GREENS, getColor, getFlower } from "./catalog";
-import type { Bouquet } from "./types";
+import type { Bouquet, Stem } from "./types";
 
 function joinList(parts: string[]): string {
   if (parts.length === 0) return "";
   if (parts.length === 1) return parts[0];
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/** "red rose". */
+export function describeStem(stem: Stem): string {
+  return `${getColor(stem.c).name} ${getFlower(stem.f).name}`;
 }
 
 /** "A bouquet of 3 red roses and 2 white lilies, with fern". */
@@ -19,9 +24,8 @@ export function describeBouquet(bouquet: Pick<Bouquet, "stems" | "greens">): str
       group.count++;
       continue;
     }
-    const flower = getFlower(stem.f);
-    const color = getColor(stem.c);
-    groups.set(key, { count: 1, one: `${color.name} ${flower.name}`, many: `${color.name} ${flower.plural}` });
+    const many = `${getColor(stem.c).name} ${getFlower(stem.f).plural}`;
+    groups.set(key, { count: 1, one: describeStem(stem), many });
   }
 
   // Array.sort is stable, so equal counts keep the order in which they were picked.

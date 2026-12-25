@@ -1,0 +1,69 @@
+/* A full screen picture with text on top of it. The home page and the gift share it. */
+
+.page {
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 400px;
+  overflow: hidden;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* The text lets drags through to the canvas. */
+.top,
+.bottom {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  padding: 24px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
+  text-align: center;
+  pointer-events: none;
+}
+
+.top {
+  top: 0;
+  padding-top: max(24px, env(safe-area-inset-top));
+}
+
+/* Tall enough for everything it ever holds, so the bouquet does not jump when the text changes. */
+.bottom {
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  min-height: 9rem;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+.title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  color: var(--dim);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+@media (max-width: 599px) {
+  .bottom {
+    gap: 12px;
+    min-height: 12.5rem;
+    padding-top: 12px;
+  }
+}

@@ -1,0 +1,55 @@
+.dialog {
+  width: min(42ch, 100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  background: #f4e6cb;
+  color: #3c1c28;
+}
+
+.dialog::backdrop {
+  background: rgb(14 12 16 / 0.8);
+}
+
+.letter {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 32px 24px 24px;
+  overflow-wrap: anywhere;
+}
+
+.message {
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+}
+
+.from {
+  align-self: flex-end;
+}
+
+/* Two classes, so these win over the shared button whatever the order of the files is. */
+.letter .close {
+  align-self: center;
+  margin-top: 8px;
+  border-color: currentcolor;
+  background: none;
+  color: inherit;
+}
+
+.letter .close:active {
+  background: #3c1c28;
+  color: #f4e6cb;
+}
+
+.letter .close:focus-visible {
+  outline-color: currentcolor;
+}
+
+@media (hover: hover) {
+  .letter .close:hover {
+    border-color: #3c1c28;
+    background: #3c1c28;
+    color: #f4e6cb;
+  }
+}

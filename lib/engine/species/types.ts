@@ -10,6 +10,8 @@ export type Species = {
   id: FlowerId;
   name: string;
   plural: string;
+  /** Shorter name for buttons, where the full one would not fit. */
+  short?: string;
   headScale: number;
   /** How far the head leans outward. 1 faces away from the bouquet, 0 stands upright. */
   lean?: number;

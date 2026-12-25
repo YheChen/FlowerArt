@@ -14,15 +14,14 @@ const plainText = (max: number) =>
     .refine((s) => textLength(s) <= max, `longer than ${max} characters`)
     .refine((s) => !hasUnsafeText(s), "contains control characters");
 
+const stems = z.array(z.strictObject({ f: flowerId, c: colorId })).max(LIMITS.maxStems);
+
 const name = plainText(LIMITS.name).refine((s) => !s.includes("\n"), "contains a line break");
 
 export const bouquetSchema = z.strictObject({
   v: z.literal(1),
   seed: z.int().min(0).max(0xffffffff),
-  stems: z
-    .array(z.strictObject({ f: flowerId, c: colorId }))
-    .min(LIMITS.minStems)
-    .max(LIMITS.maxStems),
+  stems: stems.min(LIMITS.minStems),
   greens: z
     .array(z.enum(["eucalyptus", "fern", "babysbreath"]))
     .max(3)
@@ -34,6 +33,13 @@ export const bouquetSchema = z.strictObject({
   message: plainText(LIMITS.message).refine((s) => countNewlines(s) <= LIMITS.newlines, "too many line breaks"),
 });
 
+/** A bouquet that somebody is still working on. It may have no flowers yet. */
+export const draftSchema = bouquetSchema.extend({ stems });
+
 export function isBouquet(value: unknown): value is Bouquet {
   return bouquetSchema.safeParse(value).success;
+}
+
+export function isDraft(value: unknown): value is Bouquet {
+  return draftSchema.safeParse(value).success;
 }
