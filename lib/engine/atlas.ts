@@ -7,8 +7,9 @@ export type Context2D = {
   fillStyle: unknown;
   textAlign: string;
   textBaseline: string;
+  direction: string;
   measureText(text: string): { width: number; fontBoundingBoxAscent: number; fontBoundingBoxDescent: number };
-  fillText(text: string, x: number, y: number): void;
+  fillText(text: string, x: number, y: number, maxWidth?: number): void;
   getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray | Uint8Array };
 };
 export type CanvasFactory = (width: number, height: number) => { getContext(type: "2d"): Context2D | null };

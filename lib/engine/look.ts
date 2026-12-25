@@ -41,6 +41,10 @@ export const LOOK = {
   /** Brightness of the cell color: base plus a share of the mean tone. */
   colorBase: 0.45,
   colorTone: 0.95,
+
+  /** The letter is a filled sheet, not glyphs. This is how much of the light it shows. */
+  cardBase: 0.3,
+  cardLight: 0.9,
 } as const;
 
 /** Offsets in samples, find seams between petals. */

@@ -1,3 +1,5 @@
+import type { Vec3 } from "./math";
+
 /** Every cell is sampled on a grid of 2 by 4. Cells are twice as tall as wide, so samples are square. */
 export const SUB_X = 2;
 export const SUB_Y = 4;
@@ -60,25 +62,46 @@ export function viewMatrix(view: View): Float64Array {
   return m;
 }
 
+export type Projected = {
+  /** Position in samples from the top left corner. */
+  x: number;
+  y: number;
+  /** Samples per world unit at that depth. */
+  perUnit: number;
+};
+
+/** Where a world point lands in a picture of the given size in samples. */
+export function project(view: View, p: Vec3, width: number, height: number): Projected {
+  const m = viewMatrix(view);
+  const x = m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3];
+  const y = m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7];
+  const z = m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11];
+  const perUnit = (view.scale * CAMERA_DISTANCE) / (CAMERA_DISTANCE - z);
+  return { x: width / 2 + x * perUnit, y: height / 2 - y * perUnit, perUnit };
+}
+
 /** The part of the world that has to fit in the picture. */
 export type Fit = { width: number; height: number; centerY: number };
 
 /**
- * Finds the box that holds a mesh from every side at the usual pitch. Points are treated as
- * circles around the axis, because the bouquet turns.
+ * Finds the box that holds some meshes from every side at the usual pitch. Points are treated
+ * as circles around the axis, because the bouquet turns.
  */
-export function fitMesh(positions: Float32Array, pitch = DEFAULT_PITCH): Fit {
+export function fitMesh(...meshes: Float32Array[]): Fit {
+  const pitch = DEFAULT_PITCH;
   const cos = Math.cos(pitch);
   const sin = Math.sin(pitch);
   let side = 0;
   let top = -Infinity;
   let bottom = Infinity;
-  for (let i = 0; i < positions.length; i += 3) {
-    const r = Math.hypot(positions[i], positions[i + 2]);
-    const y = positions[i + 1];
-    side = Math.max(side, r);
-    top = Math.max(top, y * cos + r * sin);
-    bottom = Math.min(bottom, y * cos - r * sin);
+  for (const positions of meshes) {
+    for (let i = 0; i < positions.length; i += 3) {
+      const r = Math.hypot(positions[i], positions[i + 2]);
+      const y = positions[i + 1];
+      side = Math.max(side, r);
+      top = Math.max(top, y * cos + r * sin);
+      bottom = Math.min(bottom, y * cos - r * sin);
+    }
   }
   return { width: side * 2, height: top - bottom, centerY: (top + bottom) / 2 / cos };
 }

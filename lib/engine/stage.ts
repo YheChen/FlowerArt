@@ -1,11 +1,13 @@
 import { buildAtlas, type Atlas, type CanvasFactory } from "./atlas";
 import { Camera } from "./camera";
+import { viewCard, type Card, type CardView, type Reading } from "./card";
 import { GlRenderer } from "./gl/renderer";
 import { FrameGovernor, chooseGrid, type Grid } from "./grid";
 import { attachInput } from "./input";
-import type { MeshData } from "./mesh";
+import { drawLetter, type LetterBitmap } from "./letter";
 import { CanvasRenderer, type Renderer } from "./renderer";
-import { SUB_X, fitScale, type Fit, type View } from "./view";
+import { readingOf, viewScene, type Picture, type Scene } from "./scene";
+import { SUB_X, type View } from "./view";
 
 export type StageOptions = {
   /** CSS family of the glyph font. It has to be declared in a stylesheet. */
@@ -19,13 +21,12 @@ export type StageOptions = {
   onReady?(): void;
 };
 
-/** What a scene has to provide: a mesh and the box that should fill the picture. */
-export type Scene = { mesh: MeshData; fit: Fit };
+/** Space at the top and bottom that other things on the page cover, in CSS pixels. */
+export type Insets = { top: number; bottom: number };
 
-/** Air around the bouquet. */
-const MARGIN = 0.94;
 const SOFTWARE_COLS = 72;
 const SOFTWARE_ROWS = 60;
+const LETTER_WEIGHT = 400;
 
 const createCanvas: CanvasFactory = (width, height) => {
   const canvas = document.createElement("canvas");
@@ -48,6 +49,9 @@ export class Stage {
   private atlas: Atlas | null = null;
   private grid: Grid = { cols: 0, rows: 0, cellW: 0 };
   private dpr = 1;
+  private insets: Insets = { top: 0, bottom: 0 };
+  private reading: Reading | null = null;
+  private letter: { card: Card; bitmap: LetterBitmap } | null = null;
   private readonly governor = new FrameGovernor();
   private readonly observer: ResizeObserver;
   private readonly cleanup: (() => void)[] = [];
@@ -104,9 +108,29 @@ export class Stage {
 
   /** Replaces the picture. The camera stays where it is. */
   setScene(scene: Scene): void {
+    // A new letter on the same flowers leaves their mesh on the GPU.
+    if (scene.mesh !== this.scene?.mesh) this.renderer?.setMesh(scene.mesh);
     this.scene = scene;
-    this.renderer?.setMesh(scene.mesh);
+    this.updateCard();
+  }
+
+  /** Keeps the flowers and the letter clear of whatever covers the edges of the canvas. */
+  setInsets(insets: Insets): void {
+    this.insets = insets;
+    this.updateReading();
     this.request();
+  }
+
+  /** Text size and zoom of the letter, for tests. */
+  get textSize(): Reading | null {
+    return this.reading;
+  }
+
+  /** The text on screen and its top left pixel, or null while the card is turned away. For tests. */
+  get text(): { bitmap: LetterBitmap; x: number; y: number } | null {
+    if (!this.scene || !this.letter) return null;
+    const view = this.cardView(this.scene, this.view(this.scene));
+    return view?.mode === "text" ? { bitmap: this.letter.bitmap, x: view.x, y: view.y } : null;
   }
 
   /** Draws one frame as soon as the browser is ready for it. */
@@ -152,7 +176,49 @@ export class Stage {
       this.renderer = CanvasRenderer.create(this.canvas);
       this.software = true;
     }
-    if (this.scene) this.renderer?.setMesh(this.scene.mesh);
+    if (!this.scene) return;
+    this.renderer?.setMesh(this.scene.mesh);
+    this.renderer?.setCard(this.scene.card ? this.scene.card.mesh : null);
+    this.renderer?.setLetter(this.letter ? this.letter.bitmap : null);
+  }
+
+  private updateCard(): void {
+    const card = this.scene?.card ?? null;
+    this.renderer?.setCard(card?.mesh ?? null);
+    this.updateReading();
+    this.request();
+    if (!card) return;
+    // Letters outside the basic font files arrive later. The text is drawn again when they do.
+    let text = "";
+    for (const line of card.layout.lines) for (const run of line.runs) text += run.text;
+    const font = `${LETTER_WEIGHT} 20px ${this.options.font}`;
+    if (document.fonts.check(font, text)) return;
+    document.fonts.load(font, text).then(
+      () => {
+        if (this.disposed || this.scene?.card !== card) return;
+        this.letter = null;
+        this.updateReading();
+        this.request();
+      },
+      () => undefined,
+    );
+  }
+
+  /** Chooses the text size for the current canvas and draws the text if something changed. */
+  private updateReading(): void {
+    const card = this.scene?.card ?? null;
+    if (!card || !this.scene || this.grid.cols === 0) {
+      this.reading = null;
+      if (this.letter) this.renderer?.setLetter(null);
+      this.letter = null;
+      return;
+    }
+    const reading = readingOf(this.scene, this.picture());
+    this.reading = reading;
+    if (!reading || (this.letter?.card === card && this.letter.bitmap.cellW === reading.column)) return;
+    const bitmap = drawLetter(createCanvas, card.layout, this.options.font, LETTER_WEIGHT, reading.column);
+    this.letter = { card, bitmap };
+    this.renderer?.setLetter(bitmap);
   }
 
   private async loadFont(): Promise<void> {
@@ -181,6 +247,7 @@ export class Stage {
       }
       this.grid = grid;
       this.renderer.setGrid(grid.cols, grid.rows, this.atlas);
+      this.updateReading();
     }
     const { style } = this.canvas;
     const w = grid.cols * grid.cellW;
@@ -206,14 +273,17 @@ export class Stage {
     };
   }
 
+  private picture(): Picture {
+    return { ...this.grid, dpr: this.dpr, top: this.insets.top * this.dpr, bottom: this.insets.bottom * this.dpr };
+  }
+
   private view(scene: Scene): View {
-    return {
-      yaw: this.camera.yaw,
-      pitch: this.camera.pitch,
-      roll: 0,
-      scale: fitScale(this.grid.cols, this.grid.rows, scene.fit) * MARGIN,
-      centerY: scene.fit.centerY,
-    };
+    return viewScene(scene, this.picture(), this.reading, this.camera.yaw, this.camera.pitch);
+  }
+
+  private cardView(scene: Scene, view: View): CardView | null {
+    const { cols, rows, cellW } = this.grid;
+    return scene.card && viewCard(scene.card, view, cols, rows, cellW, this.letter?.bitmap ?? null);
   }
 
   private pixelsPerUnit(): number {
@@ -223,7 +293,8 @@ export class Stage {
 
   private draw(): void {
     if (!this.scene || !this.renderer || !this.atlas) return;
-    this.renderer.render(this.view(this.scene));
+    const view = this.view(this.scene);
+    this.renderer.render(view, this.cardView(this.scene, view));
     if (this.announced) return;
     this.announced = true;
     this.canvas.dataset.ready = "";

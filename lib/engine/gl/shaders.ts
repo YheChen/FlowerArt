@@ -1,5 +1,8 @@
 import { GLYPH_COUNT, GLYPH_DOT, LEVELS } from "../glyphs";
+import { CARD_PAPER, HOLE } from "../card";
+import { LETTER_ROWS } from "../letter";
 import { LOOK, OCCLUSION_TAPS, SEAM_TAPS } from "../look";
+import { CARD_ID } from "../mesh";
 import { CAMERA_DISTANCE, FAR, NEAR, SUB_X, SUB_Y } from "../view";
 
 /** Depth is stored in 16 bits over this range of view space, about 0.0001 per step. */
@@ -126,6 +129,10 @@ void main() {
 ${taps(SEAM_TAPS, "seamTap")}${taps(OCCLUSION_TAPS, "occlusionTap")}
   vec4 color = texelFetch(uColor, at, 0);
   float light = color.a * max(${float(LOOK.occlusionFloor)}, 1.0 - ${float(LOOK.occlusionStrength)} * occlusion);
+  if (me.x == ${CARD_ID}u) {
+    oTone = vec4(color.rgb, min(1.0, ${float(LOOK.cardBase)} + ${float(LOOK.cardLight)} * light));
+    return;
+  }
   if (seam) light *= ${float(LOOK.seamTone)};
   float value = max(color.r, max(color.g, color.b));
   float tone = ${float(LOOK.gain)} * pow(light, ${float(LOOK.gamma)}) * (${float(LOOK.toneBase)} + ${float(LOOK.toneColor)} * value);
@@ -152,9 +159,12 @@ void main() {
   for (int j = 0; j < ${SUB_Y}; j++) {
     for (int i = 0; i < ${SUB_X}; i++) {
       ivec2 at = origin + ivec2(i, j);
+      uint id = texelFetch(uMeta, at, 0).x;
+      v[j * ${SUB_X} + i] = 0.0;
+      // The letter is drawn as a sheet. Glyphs only show what stands in front of it.
+      if (id == 0u || id == ${CARD_ID}u) continue;
       vec4 s = texelFetch(uTone, at, 0);
       v[j * ${SUB_X} + i] = s.a;
-      if (texelFetch(uMeta, at, 0).x == 0u) continue;
       color += s.rgb * s.a;
       sum += s.a;
       top = max(top, s.a);
@@ -209,19 +219,82 @@ void main() {
 }
 `;
 
-/** Pass 4. Draws the glyphs at whole device pixels. */
+/** Values of uMode. */
+export const CARD_MODES = { none: 0, lines: 1, text: 2 } as const;
+
+/** Pass 4. Draws the glyphs at whole device pixels, and the letter with its text. */
 export const COMPOSITE_FS = `${HEAD}
 uniform sampler2D uCells;
 uniform sampler2D uAtlas;
+uniform sampler2D uTone;
+uniform usampler2D uMeta;
+uniform sampler2D uLetter;
 uniform ivec2 uCellSize;
 uniform int uHeight;
 uniform vec3 uBackground;
+uniform int uMode;
+uniform vec3 uThread;
+/** Card coordinates count columns from the middle of the card, to the right and down. */
+uniform mat3 uToPixels;
+uniform mat3 uToCard;
+uniform vec2 uHalf;
+/** Text: top left corner of the bitmap. Lines: x is where the rows start. */
+uniform ivec2 uSpot;
+uniform int uColumn;
+uniform float uCols;
+uniform int uRows;
+/** First and last column of every row. */
+uniform vec2 uLines[${LETTER_ROWS}];
 out vec4 oColor;
+
+vec2 through(mat3 m, vec2 p) {
+  vec3 q = m * vec3(p, 1.0);
+  return q.xy / q.z;
+}
+
+/** \`b\` is the row of the pixel on the card. */
+vec4 letter(ivec2 pixel, float b) {
+  ivec2 size = textureSize(uLetter, 0);
+  int below = size.y - uColumn * 2;
+  if (uMode == ${CARD_MODES.text}) {
+    ivec2 at = pixel - uSpot;
+    if (at.x < 0 || at.y < 0 || at.x >= size.x || at.y >= below) return vec4(0.0);
+    return texelFetch(uLetter, at, 0);
+  }
+  if (uMode == ${CARD_MODES.none}) return vec4(0.0);
+  // From the side every row is a string of "~". The signs keep their size and follow the slant of the card.
+  int row = int(floor((b + float(uRows)) * 0.5));
+  if (row < 0 || row >= uRows) return vec4(0.0);
+  float middle = float(row * 2 + 1 - uRows);
+  float slot = floor(float(pixel.x - uSpot.x) / float(uColumn));
+  float at = float(uSpot.x) + (slot + 0.5) * float(uColumn);
+  vec3 start = uToPixels * vec3(0.0, middle, 1.0);
+  float a = (at * start.z - start.x) / (uToPixels[0].x - at * uToPixels[0].z);
+  float col = a + uCols * 0.5;
+  if (col < uLines[row].x || col >= uLines[row].y) return vec4(0.0);
+  int y = pixel.y - int(floor(through(uToPixels, vec2(a, middle)).y + 0.5)) + uColumn;
+  if (y < 0 || y >= uColumn * 2) return vec4(0.0);
+  return texelFetch(uLetter, ivec2(pixel.x - uSpot.x - int(slot) * uColumn, below + y), 0);
+}
 
 void main() {
   ivec2 pixel = ivec2(int(gl_FragCoord.x), uHeight - 1 - int(gl_FragCoord.y));
   ivec2 cell = pixel / uCellSize;
   ivec2 inside = pixel - cell * uCellSize;
+  ivec2 at = cell * ivec2(${SUB_X}, ${SUB_Y}) + (inside * ivec2(${SUB_X}, ${SUB_Y})) / uCellSize;
+  if (texelFetch(uMeta, at, 0).x == ${CARD_ID}u) {
+    vec2 p = through(uToCard, vec2(pixel) + 0.5);
+    if (abs(p.x) <= uHalf.x && abs(p.y) <= uHalf.y) {
+      float light = texelFetch(uTone, at, 0).a;
+      float under = p.y - uHalf.y + ${float(HOLE.up)};
+      vec3 paper = vec3(${CARD_PAPER.map(float).join(", ")}) * light;
+      if (length(vec2(p.x, under)) < ${float(HOLE.radius)}) paper = uBackground;
+      else if (under > 0.0 && abs(abs(p.x) - ${float(HOLE.thread)}) < ${float(HOLE.width)}) paper = uThread * light;
+      vec4 text = letter(pixel, p.y);
+      oColor = vec4(mix(paper, text.rgb, text.a), 1.0);
+      return;
+    }
+  }
   vec4 c = texelFetch(uCells, cell, 0);
   int glyph = int(c.a * 255.0 + 0.5);
   float ink = texelFetch(uAtlas, ivec2(glyph * uCellSize.x + inside.x, inside.y), 0).r;

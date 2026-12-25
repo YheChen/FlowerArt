@@ -78,6 +78,8 @@ export type MeshOptions = {
   detail?: number;
   /** Skips colors, ids and indices. Used for unwrap keyframes, which only differ in position. */
   positionsOnly?: boolean;
+  /** The first petal gets the id after this one. A second mesh in the same picture needs its own range. */
+  idsAfter?: number;
 };
 
 export type GridPoint = (u: number, v: number) => Vec3;
@@ -114,6 +116,7 @@ export class Mesh {
     this.bloom = options.bloom ?? 1;
     this.detail = options.detail ?? 1;
     this.positionsOnly = options.positionsOnly ?? false;
+    this.petals = options.idsAfter ?? 0;
   }
 
   get triangleCount(): number {

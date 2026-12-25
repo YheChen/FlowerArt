@@ -87,10 +87,12 @@ test("a flick keeps turning for a moment, then rests", async ({ page }) => {
     const released = await yawOf(page);
     await expect.poll(() => yawOf(page), { timeout: 700 }).toBeGreaterThan(released + 0.05);
   }).toPass({ timeout: 15_000 });
-  await page.waitForTimeout(3000);
-  const rested = await yawOf(page);
-  await page.waitForTimeout(300);
-  expect(await yawOf(page)).toBe(rested);
+  // Slow frames stretch the glide, so this waits for rest and not for a fixed time.
+  await expect(async () => {
+    const before = await yawOf(page);
+    await page.waitForTimeout(300);
+    expect(await yawOf(page)).toBe(before);
+  }).toPass({ timeout: 15_000 });
 });
 
 test("arrow keys turn by 15 degrees", async ({ page }) => {

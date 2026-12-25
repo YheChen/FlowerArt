@@ -1,7 +1,9 @@
 import type { Atlas, Context2D } from "./atlas";
+import type { CardView } from "./card";
 import { compositeCells } from "./composite";
 import { renderCells } from "./cpu";
 import { createMatcher, type GlyphMatcher } from "./glyphs";
+import type { LetterBitmap } from "./letter";
 import type { MeshData } from "./mesh";
 import type { View } from "./view";
 
@@ -11,8 +13,11 @@ export type Renderer = {
   /** `keyframes` is how many position sets will follow through `setKeyframe`. */
   setMesh(mesh: MeshData, keyframes?: number): void;
   setKeyframe(slot: number, positions: Float32Array): void;
+  /** The letter is a mesh of its own, so typing does not rebuild the flowers. */
+  setCard(mesh: MeshData | null): void;
+  setLetter(bitmap: LetterBitmap | null): void;
   /** `morph` runs from the first keyframe at 0 to the last one at 1. */
-  render(view: View, morph?: number): void;
+  render(view: View, card?: CardView | null, morph?: number): void;
   dispose(): void;
 };
 
@@ -24,6 +29,8 @@ export class CanvasRenderer implements Renderer {
   private atlas: Atlas | null = null;
   private match: GlyphMatcher | null = null;
   private mesh: MeshData | null = null;
+  private card: MeshData | null = null;
+  private letter: LetterBitmap | null = null;
   private keyframes: Float32Array[] = [];
   private blended: Float32Array | null = null;
 
@@ -58,10 +65,18 @@ export class CanvasRenderer implements Renderer {
     this.keyframes[slot] = positions;
   }
 
-  render(view: View, morph = 1): void {
+  setCard(mesh: MeshData | null): void {
+    this.card = mesh;
+  }
+
+  setLetter(bitmap: LetterBitmap | null): void {
+    this.letter = bitmap;
+  }
+
+  render(view: View, card: CardView | null = null, morph = 1): void {
     if (!this.mesh || !this.atlas || !this.match) return;
-    const cells = renderCells(this.posed(this.mesh, morph), view, this.cols, this.rows, this.match);
-    const image = compositeCells(cells, this.atlas);
+    const cells = renderCells(this.posed(this.mesh, morph), view, this.cols, this.rows, this.match, card && this.card);
+    const image = compositeCells(cells, this.atlas, card, this.letter);
     this.ctx.putImageData(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width, image.height), 0, 0);
   }
 
@@ -82,6 +97,7 @@ export class CanvasRenderer implements Renderer {
 
   dispose(): void {
     this.mesh = null;
+    this.card = null;
     this.keyframes = [];
   }
 }

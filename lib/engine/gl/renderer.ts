@@ -1,13 +1,15 @@
 import type { Atlas } from "../atlas";
+import type { CardView } from "../card";
 import { BACKGROUND } from "../composite";
 import type { Cells } from "../cpu";
 import { GLYPH_COUNT } from "../glyphs";
+import { LETTER_ROWS, type LetterBitmap } from "../letter";
 import type { MeshData } from "../mesh";
 import type { Renderer } from "../renderer";
 import { CAMERA_DISTANCE, SUB_X, SUB_Y, viewMatrix, type View } from "../view";
 import { MeshBuffers } from "./mesh-buffers";
 import { createFramebuffer, createProgram, createTexture, type Program } from "./program";
-import { COMPOSITE_FS, FULLSCREEN_VS, GEOMETRY_FS, GEOMETRY_VS, GLYPH_FS, SHADE_FS } from "./shaders";
+import { CARD_MODES, COMPOSITE_FS, FULLSCREEN_VS, GEOMETRY_FS, GEOMETRY_VS, GLYPH_FS, SHADE_FS } from "./shaders";
 
 type Targets = {
   color: WebGLTexture;
@@ -35,6 +37,9 @@ export class GlRenderer implements Renderer {
   private atlas: Atlas | null = null;
   private atlasTexture: WebGLTexture | null = null;
   private mesh: MeshBuffers | null = null;
+  private card: MeshBuffers | null = null;
+  private letter: LetterBitmap | null = null;
+  private letterTexture: WebGLTexture | null = null;
 
   /** Returns null when the browser has no WebGL2. */
   static create(canvas: HTMLCanvasElement | OffscreenCanvas): GlRenderer | null {
@@ -120,7 +125,20 @@ export class GlRenderer implements Renderer {
     this.mesh?.setKeyframe(slot, positions);
   }
 
-  render(view: View, morph = 1): void {
+  setCard(mesh: MeshData | null): void {
+    this.card?.dispose();
+    this.card = mesh && new MeshBuffers(this.gl, mesh);
+  }
+
+  setLetter(bitmap: LetterBitmap | null): void {
+    const { gl } = this;
+    if (this.letterTexture) gl.deleteTexture(this.letterTexture);
+    this.letter = bitmap;
+    this.letterTexture =
+      bitmap && createTexture(gl, gl.RGBA8, bitmap.width, bitmap.height, gl.RGBA, gl.UNSIGNED_BYTE, bitmap.data);
+  }
+
+  render(view: View, card: CardView | null = null, morph = 1): void {
     const { gl, targets, atlas } = this;
     if (!targets || !atlas || gl.isContextLost()) return;
     const w = this.cols * SUB_X;
@@ -138,6 +156,7 @@ export class GlRenderer implements Renderer {
     const focal = view.scale * CAMERA_DISTANCE * 2;
     gl.uniform2f(this.geometry.uniform("uFocal"), focal / w, focal / h);
     this.mesh?.draw(morph, this.geometry.uniform("uBlend"));
+    if (card) this.card?.draw(1, this.geometry.uniform("uBlend"));
     gl.disable(gl.DEPTH_TEST);
 
     gl.bindVertexArray(this.empty);
@@ -160,11 +179,35 @@ export class GlRenderer implements Renderer {
     gl.useProgram(this.composite.handle);
     this.bind(this.composite, "uCells", 0, targets.cells);
     this.bind(this.composite, "uAtlas", 1, this.atlasTexture);
+    this.bind(this.composite, "uTone", 2, targets.tone);
+    this.bind(this.composite, "uMeta", 3, targets.meta);
+    this.bind(this.composite, "uLetter", 4, this.letterTexture);
+    this.placeLetter(card);
     gl.uniform2i(this.composite.uniform("uCellSize"), atlas.cellW, atlas.cellH);
     gl.uniform1i(this.composite.uniform("uHeight"), gl.canvas.height);
     gl.uniform3f(this.composite.uniform("uBackground"), BACKGROUND[0] / 255, BACKGROUND[1] / 255, BACKGROUND[2] / 255);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
+  }
+
+  private placeLetter(card: CardView | null): void {
+    const { gl, composite, letter } = this;
+    const mode = card && letter ? CARD_MODES[card.mode] : CARD_MODES.none;
+    gl.uniform1i(composite.uniform("uMode"), mode);
+    if (!card) return;
+    gl.uniform3f(composite.uniform("uThread"), card.thread[0], card.thread[1], card.thread[2]);
+    gl.uniform2f(composite.uniform("uHalf"), card.halfWidth, card.halfHeight);
+    gl.uniformMatrix3fv(composite.uniform("uToCard"), true, card.toCard);
+    if (!letter || mode === CARD_MODES.none) return;
+    gl.uniform2i(composite.uniform("uSpot"), card.x, card.y);
+    gl.uniform1i(composite.uniform("uColumn"), letter.cellW);
+    if (mode === CARD_MODES.text) return;
+    gl.uniformMatrix3fv(composite.uniform("uToPixels"), true, card.toPixels);
+    gl.uniform1f(composite.uniform("uCols"), card.cols);
+    gl.uniform1i(composite.uniform("uRows"), card.lines.length);
+    const spans = new Float32Array(LETTER_ROWS * 2);
+    card.lines.forEach((line, row) => spans.set([line.col, line.col + line.width], row * 2));
+    gl.uniform2fv(composite.uniform("uLines"), spans);
   }
 
   private bind(program: Program, name: string, unit: number, texture: WebGLTexture | null): void {
@@ -183,7 +226,7 @@ export class GlRenderer implements Renderer {
       gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
-    const cells: Cells = { cols, rows, glyph: new Uint8Array(cols * rows), color: new Uint8Array(cols * rows * 3) };
+    const cells: Cells = { cols, rows, glyph: new Uint8Array(cols * rows), color: new Uint8Array(cols * rows * 3), card: null };
     for (let i = 0; i < cols * rows; i++) {
       cells.glyph[i] = pixels[i * 4 + 3];
       for (let k = 0; k < 3; k++) cells.color[i * 3 + k] = pixels[i * 4 + k];
@@ -205,6 +248,8 @@ export class GlRenderer implements Renderer {
     this.freeTargets();
     this.mesh?.dispose();
     this.mesh = null;
+    this.setCard(null);
+    this.setLetter(null);
     if (this.atlasTexture) gl.deleteTexture(this.atlasTexture);
     gl.deleteVertexArray(this.empty);
     for (const program of [this.geometry, this.shade, this.glyph, this.composite]) gl.deleteProgram(program.handle);

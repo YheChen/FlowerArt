@@ -2,29 +2,35 @@
  * Renders the flowers on the CPU and writes PNGs, so the look can be checked without a browser.
  *
  *   npm run snapshot              every sheet
- *   npm run snapshot species      one sheet: species, small, bouquet or unwrap
+ *   npm run snapshot species      one sheet: species, small, bouquet, garden, counts, unwrap, letter or phone
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import { PNG } from "pngjs";
 import { getColor } from "@/lib/bouquet/catalog";
 import { COLOR, FLOWER, PAPER, RIBBON } from "@/lib/bouquet/ids";
-import type { ColorId, FlowerId } from "@/lib/bouquet/types";
+import type { Bouquet, ColorId, FlowerId } from "@/lib/bouquet/types";
 import { buildAtlas, type Atlas, type CanvasFactory } from "@/lib/engine/atlas";
 import { buildBouquet, type Arrangement } from "@/lib/engine/bouquet";
+import { viewCard } from "@/lib/engine/card";
 import { compositeCells } from "@/lib/engine/composite";
 import { renderCells } from "@/lib/engine/cpu";
 import { createMatcher } from "@/lib/engine/glyphs";
+import { chooseGrid } from "@/lib/engine/grid";
+import { drawLetter } from "@/lib/engine/letter";
+import { composeScene, readingOf, viewScene, type Picture } from "@/lib/engine/scene";
 import { hexToRgb, normalize } from "@/lib/engine/math";
 import { frame, Mesh } from "@/lib/engine/mesh";
 import { createRng } from "@/lib/engine/rng";
 import { getSpecies, SPECIES } from "@/lib/engine/species";
 import type { View } from "@/lib/engine/view";
+import { LONG_MESSAGE } from "../tests/long-message";
 
 const OUT = process.env.OUT ?? "snapshots";
 const FONT = process.env.FONT ?? "app/fonts/plex-mono-latin-700.woff2";
 const CELL = Number(process.env.CELL ?? 6);
 GlobalFonts.registerFromPath(FONT, "Atlas");
+GlobalFonts.registerFromPath("app/fonts/plex-mono-latin-400.woff2", "Letter");
 
 const atlas: Atlas = buildAtlas(createCanvas as unknown as CanvasFactory, "Atlas", 700, CELL);
 const match = createMatcher(atlas.coverage);
@@ -126,6 +132,24 @@ const GARDEN: Arrangement = {
   ],
 };
 
+function letterTo(to: string, from: string, message: string, arrangement: Arrangement = SAMPLE): Bouquet {
+  return { v: 1, to, from, message, ...arrangement };
+}
+
+/** Exactly what the stage shows on a screen of this size. */
+function screen(bouquet: Bouquet, width: number, height: number, dpr: number, yaw: number): Image {
+  const scene = composeScene(bouquet);
+  const grid = chooseGrid(width, height, dpr);
+  const glyphs = grid.cellW === CELL ? atlas : buildAtlas(createCanvas as unknown as CanvasFactory, "Atlas", 700, grid.cellW);
+  const picture: Picture = { ...grid, dpr, top: 0, bottom: 0 };
+  const reading = readingOf(scene, picture);
+  const at = viewScene(scene, picture, reading, yaw, 0.22);
+  const { card } = scene;
+  const bitmap = card && reading && drawLetter(createCanvas as unknown as CanvasFactory, card.layout, "Letter", 400, reading.column);
+  const cells = renderCells(scene.mesh, at, grid.cols, grid.rows, createMatcher(glyphs.coverage), card && card.mesh);
+  return compositeCells(cells, glyphs, card && viewCard(card, at, grid.cols, grid.rows, grid.cellW, bitmap), bitmap);
+}
+
 /** The bouquet with only its first few stems. */
 function first(arrangement: Arrangement, count: number): Arrangement {
   return { ...arrangement, stems: arrangement.stems.slice(0, count) };
@@ -179,6 +203,21 @@ const sheets: Record<string, () => void> = {
       images.push(compositeCells(renderCells(mesh, view({ yaw: 0.4 * (1 - open), scale: (260 / 4.4) * 0.95, centerY: -0.15 }), 130, 65, match), atlas));
     }
     save("unwrap", sheet(images, 3));
+  },
+  letter() {
+    const long = letterTo("Mei", "Leo", LONG_MESSAGE);
+    const images: Image[] = [];
+    for (const yaw of [0, 2.1, 2.6, Math.PI]) images.push(screen(long, 1440, 900, 1, yaw));
+    save("letter", sheet(images, 2));
+  },
+  phone() {
+    const long = letterTo("Mei", "Leo", LONG_MESSAGE);
+    const chinese = letterTo("小美", "妈妈", "生日快乐！愿你每天都有花开，\n每一步都走得稳稳当当。\n外婆说等你回来包饺子。🥟");
+    const short = letterTo("Mei", "", "Happy birthday!", first(SAMPLE, 1));
+    const images: Image[] = [];
+    for (const bouquet of [long, chinese, short]) images.push(screen(bouquet, 390, 844, 2, Math.PI));
+    images.push(screen(long, 390, 844, 2, 2.3));
+    save("phone", sheet(images, 4));
   },
 };
 

@@ -3,9 +3,8 @@
 import { useEffect, useRef } from "react";
 import { describeBouquet } from "@/lib/bouquet/describe";
 import type { Bouquet } from "@/lib/bouquet/types";
-import { buildBouquet } from "@/lib/engine/bouquet";
+import { composeScene } from "@/lib/engine/scene";
 import { Stage } from "@/lib/engine/stage";
-import { fitMesh } from "@/lib/engine/view";
 import styles from "./BouquetCanvas.module.css";
 
 type Props = {
@@ -34,8 +33,7 @@ export function BouquetCanvas({ bouquet, spin = 0, className }: Props) {
   useEffect(() => {
     if (!stage.current) return;
     stage.current.canvas.setAttribute("aria-label", describeBouquet(bouquet));
-    const mesh = buildBouquet(bouquet);
-    stage.current.setScene({ mesh, fit: fitMesh(mesh.positions) });
+    stage.current.setScene(composeScene(bouquet));
   }, [bouquet, spin]);
 
   return <div ref={box} className={`${styles.box} ${className ?? ""}`} />;

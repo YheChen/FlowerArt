@@ -1,14 +1,16 @@
 /** Runs in the browser during tests. Exposes the engine without shipping a test page. */
-import type { Stem } from "@/lib/bouquet/types";
+import type { Bouquet, Stem } from "@/lib/bouquet/types";
 import { PAPER, RIBBON } from "@/lib/bouquet/ids";
 import { buildAtlas, type Atlas, type CanvasFactory } from "@/lib/engine/atlas";
-import { buildBouquet, type Arrangement } from "@/lib/engine/bouquet";
+import { viewCard } from "@/lib/engine/card";
 import { compositeCells } from "@/lib/engine/composite";
 import { renderCells } from "@/lib/engine/cpu";
 import { GlRenderer } from "@/lib/engine/gl/renderer";
 import { createMatcher } from "@/lib/engine/glyphs";
+import { drawLetter } from "@/lib/engine/letter";
+import { composeScene } from "@/lib/engine/scene";
 import { Stage, type StageOptions } from "@/lib/engine/stage";
-import { fitMesh, type View } from "@/lib/engine/view";
+import type { View } from "@/lib/engine/view";
 
 const createCanvas: CanvasFactory = (width, height) => {
   const canvas = document.createElement("canvas");
@@ -33,25 +35,29 @@ export type Comparison = {
   colorError: number;
   /** Mean ink difference per cell, 0 to 1. Two different glyphs can still look the same. */
   inkError: number;
+  /** Mean absolute color difference over all pixels, 0 to 255. Includes the letter. */
+  pixelError: number;
+  /** Share of the picture that is bright paper. */
+  paper: number;
 };
 
 let stage: Stage | null = null;
 
-function arrange(stems: Stem[]): Arrangement {
-  return { seed: 7, stems, greens: ["eucalyptus", "babysbreath"], paper: PAPER.kraft, ribbon: RIBBON.crimson };
+function arrange(stems: Stem[], message = ""): Bouquet {
+  const names = message ? { to: "Mei", from: "Leo" } : { to: "", from: "" };
+  return { v: 1, seed: 7, stems, greens: ["eucalyptus", "babysbreath"], paper: PAPER.kraft, ribbon: RIBBON.crimson, message, ...names };
 }
 
 const api = {
   /** Replaces the page with one full screen stage. Calling it again disposes the last one. */
-  async mount(stems: Stem[], options: Partial<StageOptions> = {}): Promise<void> {
+  async mount(stems: Stem[], options: Partial<StageOptions> = {}, message = ""): Promise<void> {
     stage?.dispose();
     const box = document.createElement("div");
     box.style.cssText = "position:fixed;inset:0;background:#0e0c10";
     document.body.replaceChildren(box);
     await new Promise<void>((resolve) => {
       stage = new Stage(box, { font: "'Plex Mono'", ...options, onReady: resolve });
-      const mesh = buildBouquet(arrange(stems));
-      stage.setScene({ mesh, fit: fitMesh(mesh.positions) });
+      stage.setScene(composeScene(arrange(stems, message)));
     });
   },
   get stage(): Stage {
@@ -59,17 +65,56 @@ const api = {
     return stage;
   },
 
+  /**
+   * Compares the text on the canvas with the text as the browser would draw it. Returns the share
+   * of its pixels that are the same, so anything in front of a letter would lower it.
+   */
+  async letterMatch(): Promise<number> {
+    const { stage } = api;
+    const { text } = stage;
+    if (!text) throw new Error("No text is showing");
+    stage.request();
+    const shot = document.createElement("canvas");
+    shot.width = stage.canvas.width;
+    shot.height = stage.canvas.height;
+    const ctx = shot.getContext("2d")!;
+    // The canvas can only be read in the frame in which it was drawn.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    ctx.drawImage(stage.canvas, 0, 0);
+    const picture = ctx.getImageData(0, 0, shot.width, shot.height).data;
+    const { bitmap, x, y } = text;
+    let ink = 0;
+    let same = 0;
+    for (let row = 0; row < bitmap.height - bitmap.cellW * 2; row++) {
+      for (let col = 0; col < bitmap.width; col++) {
+        const from = (row * bitmap.width + col) * 4;
+        if (bitmap.data[from + 3] < 250) continue;
+        ink++;
+        const to = ((y + row) * shot.width + x + col) * 4;
+        let off = 0;
+        for (let k = 0; k < 3; k++) off = Math.max(off, Math.abs(picture[to + k] - bitmap.data[from + k]));
+        if (off <= 6) same++;
+      }
+    }
+    if (ink < 500) throw new Error("The letter has no ink");
+    return same / ink;
+  },
+
   /** Draws the same view with both renderers, shows them side by side and compares the cells. */
-  async compare(stems: Stem[], view: View, cols: number, rows: number, cellW: number): Promise<Comparison> {
+  async compare(stems: Stem[], view: View, cols: number, rows: number, cellW: number, message = ""): Promise<Comparison> {
     const atlas = await loadAtlas(cellW);
-    const mesh = buildBouquet(arrange(stems));
+    const { mesh, card } = composeScene(arrange(stems, message));
+    const bitmap = card && drawLetter(createCanvas, card.layout, "'Plex Mono'", 400, cellW);
+    const sheet = card && viewCard(card, view, cols, rows, cellW, bitmap);
 
     const canvas = document.createElement("canvas");
     const renderer = GlRenderer.create(canvas);
     if (!renderer) throw new Error("No WebGL2");
     renderer.setGrid(cols, rows, atlas);
     renderer.setMesh(mesh);
-    renderer.render(view);
+    renderer.setCard(card && card.mesh);
+    renderer.setLetter(bitmap);
+    renderer.render(view, sheet);
     const shot = document.createElement("canvas");
     shot.width = canvas.width * 2;
     shot.height = canvas.height;
@@ -80,8 +125,9 @@ const api = {
     if (error !== 0) throw new Error(`GL error ${error}`);
     renderer.dispose();
 
-    const cpu = renderCells(mesh, view, cols, rows, createMatcher(atlas.coverage));
-    const image = compositeCells(cpu, atlas);
+    const cpu = renderCells(mesh, view, cols, rows, createMatcher(atlas.coverage), card && card.mesh);
+    const image = compositeCells(cpu, atlas, sheet, bitmap);
+    const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
     ctx.putImageData(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width, image.height), canvas.width, 0);
     shot.id = "shot";
     document.body.replaceChildren(shot);
@@ -91,7 +137,22 @@ const api = {
       for (let i = 0; i < 8; i++) sum += atlas.coverage[glyph * 8 + i];
       return sum / 8;
     };
-    const out: Comparison = { cells: cols * rows, filled: 0, outline: 0, sameGlyph: 0, colorError: 0, inkError: 0 };
+    const out: Comparison = {
+      cells: cols * rows,
+      filled: 0,
+      outline: 0,
+      sameGlyph: 0,
+      colorError: 0,
+      inkError: 0,
+      pixelError: 0,
+      paper: 0,
+    };
+    for (let i = 0; i < pixels.length; i += 4) {
+      for (let k = 0; k < 3; k++) out.pixelError += Math.abs(pixels[i + k] - image.data[i + k]);
+      if (pixels[i] > 220 && pixels[i + 1] > 205 && pixels[i + 2] > 180) out.paper++;
+    }
+    out.pixelError /= pixels.length * 0.75;
+    out.paper /= pixels.length / 4;
     for (let i = 0; i < cols * rows; i++) {
       const a = gpu.glyph[i];
       const b = cpu.glyph[i];

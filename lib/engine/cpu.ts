@@ -1,6 +1,6 @@
 import { cellHash, type GlyphMatcher } from "./glyphs";
 import { LOOK, OCCLUSION_TAPS, SEAM_TAPS, rollOff } from "./look";
-import type { MeshData } from "./mesh";
+import { CARD_ID, type MeshData } from "./mesh";
 import { CAMERA_DISTANCE, SUB_X, SUB_Y, viewMatrix, type View } from "./view";
 
 /**
@@ -26,14 +26,13 @@ export type Cells = {
   glyph: Uint8Array;
   /** r, g, b per cell. */
   color: Uint8Array;
+  /** Brightness of the letter for every sample, 0 where the card does not show. */
+  card: Float32Array | null;
 };
 
-/** Pass 1: z-buffered triangles with color, lambert light, ids and depth. */
-export function rasterize(mesh: MeshData, view: View, cols: number, rows: number): GBuffer {
-  const width = cols * SUB_X;
-  const height = rows * SUB_Y;
+function createGBuffer(width: number, height: number): GBuffer {
   const size = width * height;
-  const g: GBuffer = {
+  return {
     width,
     height,
     depth: new Float32Array(size).fill(-Infinity),
@@ -42,6 +41,20 @@ export function rasterize(mesh: MeshData, view: View, cols: number, rows: number
     petal: new Uint16Array(size),
     head: new Uint16Array(size),
   };
+}
+
+/**
+ * Pass 1: z-buffered triangles with color, lambert light, ids and depth. Pass the result of an
+ * earlier call as `g` to draw a second mesh into the same picture.
+ */
+export function rasterize(
+  mesh: MeshData,
+  view: View,
+  cols: number,
+  rows: number,
+  g = createGBuffer(cols * SUB_X, rows * SUB_Y),
+): GBuffer {
+  const { width, height } = g;
 
   const m = viewMatrix(view);
   const focal = view.scale * CAMERA_DISTANCE;
@@ -146,6 +159,10 @@ export function shade(g: GBuffer): Float32Array {
         }
       }
       let L = light[i] * Math.max(LOOK.occlusionFloor, 1 - LOOK.occlusionStrength * occlusion);
+      if (petal[i] === CARD_ID) {
+        out[i] = Math.min(1, LOOK.cardBase + LOOK.cardLight * L);
+        continue;
+      }
       if (seam) L *= LOOK.seamTone;
       const value = Math.max(color[i * 3], color[i * 3 + 1], color[i * 3 + 2]);
       out[i] = rollOff(LOOK.gain * Math.pow(L, LOOK.gamma) * (LOOK.toneBase + LOOK.toneColor * value));
@@ -158,7 +175,7 @@ export function shade(g: GBuffer): Float32Array {
 export function toCells(g: GBuffer, tone: Float32Array, match: GlyphMatcher): Cells {
   const cols = g.width / SUB_X;
   const rows = g.height / SUB_Y;
-  const cells: Cells = { cols, rows, glyph: new Uint8Array(cols * rows), color: new Uint8Array(cols * rows * 3) };
+  const cells: Cells = { cols, rows, glyph: new Uint8Array(cols * rows), color: new Uint8Array(cols * rows * 3), card: null };
   const v = new Float64Array(8);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -172,6 +189,13 @@ export function toCells(g: GBuffer, tone: Float32Array, match: GlyphMatcher): Ce
         for (let i = 0; i < SUB_X; i++) {
           const k = (r * SUB_Y + j) * g.width + c * SUB_X + i;
           const L = tone[k];
+          if (g.petal[k] === CARD_ID) {
+            // The letter is drawn as a sheet. Glyphs only show what stands in front of it.
+            cells.card ??= new Float32Array(g.width * g.height);
+            cells.card[k] = L;
+            v[j * 2 + i] = 0;
+            continue;
+          }
           v[j * 2 + i] = L;
           if (g.petal[k] === 0) continue;
           sum += L;
@@ -199,7 +223,15 @@ export function toCells(g: GBuffer, tone: Float32Array, match: GlyphMatcher): Ce
   return cells;
 }
 
-export function renderCells(mesh: MeshData, view: View, cols: number, rows: number, match: GlyphMatcher): Cells {
+export function renderCells(
+  mesh: MeshData,
+  view: View,
+  cols: number,
+  rows: number,
+  match: GlyphMatcher,
+  card: MeshData | null = null,
+): Cells {
   const g = rasterize(mesh, view, cols, rows);
+  if (card) rasterize(card, view, cols, rows, g);
   return toCells(g, shade(g), match);
 }

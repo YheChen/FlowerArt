@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Harness } from "../harness/engine";
+import { LONG_MESSAGE } from "../long-message";
 import { openHarness } from "./harness";
 
 const stems = [
@@ -28,5 +29,24 @@ for (const degrees of [0, 90, 180, 270]) {
     expect(result.outline / result.filled).toBeLessThan(0.03);
     expect(result.colorError).toBeLessThan(6);
     expect(result.inkError).toBeLessThan(0.05);
+  });
+}
+
+for (const [name, yaw] of [
+  ["text", Math.PI],
+  ["rows of ~", 2.35],
+] as const) {
+  test(`WebGL and CPU draw the same letter, ${name}`, async ({ page }) => {
+    await openHarness(page);
+    const result = await page.evaluate(
+      ([list, turn, message]) => {
+        const { harness } = window as unknown as { harness: Harness };
+        return harness.compare(list, { yaw: turn, pitch: 0.22, roll: 0, scale: 72, centerY: -0.35 }, 120, 75, 6, message);
+      },
+      [stems, yaw, LONG_MESSAGE] as const,
+    );
+    await page.locator("#shot").screenshot({ path: `test-results/letter-${yaw.toFixed(1)}.png` });
+    expect(result.paper).toBeGreaterThan(0.06);
+    expect(result.pixelError).toBeLessThan(2.5);
   });
 }

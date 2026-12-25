@@ -31,6 +31,16 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 - **Detail drops in fixed steps.** `detailFor` counts the triangles of the chosen flowers and picks the first of six levels that stays below 90,000. The count never depends on the seed.
 - **The catalog takes flower names and colors from the species files,** so adding a flower means one new file, one new id and one line in the registry.
 
+## Letter
+
+- **The text has its own grid.** The plan puts the message into the same cells as the flowers. On a phone those are 4.4 CSS pixels wide, far too small to read. Letters now have whole-pixel cells of at least 8.4 CSS pixels, drawn once into a bitmap that pass 4 lays over the card. Characters are still never glyph-matched, turned or squeezed.
+- **One bitmap instead of a second atlas.** Drawing whole lines lets the browser join Arabic and Indic letters, and color emoji work without extra code. Everything else is drawn character by character in one or two columns.
+- **Widths come from Unicode properties, not from a font,** so the card has the same size on every device.
+- **The text shows once all of it fits on the turned card,** from 0.8 or later. Until then rows of `~` stand in, and they follow the slant of the card.
+- **The camera moves closer** until a column has its smallest size, on any screen where that is needed. The text size also shrinks to fit low windows.
+- **The card has two sides.** The written one is a flat sheet, the other an ordinary glyph surface, because a flat patch between the flowers looked like a mistake from the front.
+- **No card when To, From and message are all empty.**
+
 ## Links
 
 - **Links carry a checksum.** Deflate has none, so a damaged link could otherwise open as a slightly wrong bouquet. The last element of the tuple is a 32 bit hash of the rest.
