@@ -9,6 +9,7 @@ import { chromium, type Page } from "@playwright/test";
 import { encode } from "@/lib/bouquet/codec";
 import { COLOR, FLOWER, PAPER, RIBBON } from "@/lib/bouquet/ids";
 import { LIMITS, type Bouquet, type Stem } from "@/lib/bouquet/types";
+import { openHarness } from "../tests/e2e/harness";
 import { LONG_MESSAGE } from "../tests/long-message";
 
 const SITE = process.argv[2] ?? "http://localhost:3000";
@@ -53,6 +54,48 @@ async function turn(page: Page, width: number, height: number): Promise<number[]
   return measured;
 }
 
+type Harness = {
+  harness: {
+    mount(stems: Stem[], options: object, message: string): Promise<void>;
+    stage: { canvas: HTMLCanvasElement; camera: { yaw: number }; draw(): void };
+  };
+};
+
+/**
+ * Milliseconds for one frame when nobody waits for the screen, with the work of the graphics card.
+ * Chips save power until they are busy for a second or so, so this gives the fastest and the
+ * slowest of eight rounds.
+ */
+async function drawing(page: Page): Promise<string> {
+  await openHarness(page);
+  const rounds = await page.evaluate(
+    async ({ flowers, message }) => {
+      const { harness } = window as unknown as Harness;
+      await harness.mount(flowers, {}, message);
+      const { stage } = harness;
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      const gl = stage.canvas.getContext("webgl2")!;
+      const pixel = new Uint8Array(4);
+      const means: number[] = [];
+      // The first two rounds only warm up.
+      for (let round = -2; round < 8; round++) {
+        const start = performance.now();
+        let frames = 0;
+        for (; performance.now() - start < 250; frames++) {
+          stage.camera.yaw += 0.02;
+          stage.draw();
+          // This waits until the graphics card is done.
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        }
+        if (round >= 0) means.push((performance.now() - start) / frames);
+      }
+      return means;
+    },
+    { flowers: stems, message: LONG_MESSAGE },
+  );
+  return `${Math.min(...rounds).toFixed(1)} to ${Math.max(...rounds).toFixed(1)}`;
+}
+
 function summary(gaps: number[]): string {
   const sorted = [...gaps].sort((a, b) => a - b);
   let total = 0;
@@ -61,10 +104,14 @@ function summary(gaps: number[]): string {
   return `average ${(total / gaps.length).toFixed(1)} ms, 95 percent below ${at(0.95)} ms, slowest ${at(1)} ms`;
 }
 
-// Without this, Chromium draws WebGL on the CPU when it has no window.
-const browser = await chromium.launch({ args: [process.platform === "darwin" ? "--use-angle=metal" : "--enable-gpu"] });
-for (const [width, height, deviceScaleFactor] of [[1440, 900, 2], [390, 844, 3]] as const) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor });
+// Without a window, Chromium only uses the graphics card when it is told to.
+const HARDWARE = process.platform === "darwin" ? ["--use-angle=metal"] : ["--enable-gpu"];
+/** Draws on the processor. If this is fast enough, a slow phone has a good chance too. */
+const SOFTWARE = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+
+for (const [width, height, deviceScaleFactor, args] of [[1440, 900, 2, HARDWARE], [390, 844, 3, HARDWARE], [390, 844, 3, SOFTWARE]] as const) {
+  const browser = await chromium.launch({ args: [...args] });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor, baseURL: SITE });
   await page.goto(`${SITE}/b#${encode(bouquet)}`);
   await page.getByRole("button", { name: "Tap to unwrap" }).click();
   await page.getByRole("button", { name: "Skip" }).click();
@@ -75,7 +122,6 @@ for (const [width, height, deviceScaleFactor] of [[1440, 900, 2], [390, 844, 3]]
     return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "no WebGL2";
   });
   console.log(`${width}x${height} at ${deviceScaleFactor}x: ${summary(await turn(page, width, height))}`);
-  console.log(`  drawn by ${gpu}`);
-  await page.close();
+  console.log(`  ${await drawing(page)} ms of that are drawing, by ${gpu}`);
+  await browser.close();
 }
-await browser.close();

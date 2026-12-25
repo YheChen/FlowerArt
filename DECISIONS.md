@@ -81,6 +81,13 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 - **`/api/health` does not ask the database.** The app works without one, so a database that is down must not restart it. The builder falls back to the long link when storing fails.
 - **A short link belongs to the bouquet it was made for.** After any change, the long link is back in the field.
 
+## Running it at home
+
+- **The app creates its tables when the container starts,** and the server starts even if that fails. After a power cut, Docker starts everything at once and in any order, and the flowers do not need the database.
+- **The image tags name a major version and no exact one.** `docker compose pull` brings fixes, and a new major version of Postgres never comes by surprise, because it could not read the old data.
+- **The tunnel's health check asks the tunnel itself** with `cloudflared tunnel ready`. Its image has no shell and no curl.
+- **A backup only replaces older ones after it worked.** If the database is broken for a month, the last good backups are still there.
+
 ## Phones, keyboard and errors
 
 - **A phone held sideways shows the bouquet on the left and the text next to it.** With the text above and below, the flowers were only as tall as a thumb.

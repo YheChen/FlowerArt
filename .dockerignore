@@ -1,0 +1,16 @@
+.git
+.next
+node_modules
+next-env.d.ts
+*.tsbuildinfo
+
+# never in an image
+.env*
+/backups
+
+# not needed for the build
+/reference
+/snapshots
+/test-results
+/playwright-report
+/coverage

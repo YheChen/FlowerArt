@@ -3,7 +3,7 @@
  *
  *   npm run snapshot              every sheet
  *   npm run snapshot species      one sheet: species, small, thumbs, empty, surprise, bouquet, garden, counts, unwrap, story, letter or phone
- *   npm run snapshot site         the icons and the preview image of the website, written to app/ and public/
+ *   npm run snapshot site         the icons and the preview image of the website and the picture in the README
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createCanvas, GlobalFonts, ImageData } from "@napi-rs/canvas";
@@ -292,11 +292,18 @@ function preview(): Image {
   return { width: 1200, height: 630, data: out.getImageData(0, 0, 1200, 630).data };
 }
 
+/** Parcel, bouquet and letter next to each other. */
+function overview(): Image {
+  const bouquet = letterTo("Mei", "Leo", "Happy birthday!\n\nMay every day of your new year\nbring you flowers.");
+  return sheet([during(bouquet, pictureFor(860, 960, 1), -1), screen(bouquet, 860, 960, 1, 0), screen(bouquet, 860, 960, 1, Math.PI)], 3);
+}
+
 const wanted = process.argv.slice(2);
 if (wanted.includes("site")) {
   save("icon", icon(96, 1.12), "app");
   save("apple-icon", icon(180, 0.86), "app");
   save("parcel", preview(), "public");
+  save("overview", overview(), "docs");
 }
 for (const [name, draw] of Object.entries(sheets)) {
   if (wanted.length === 0 || wanted.includes(name)) draw();
