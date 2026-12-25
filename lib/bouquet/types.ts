@@ -1,0 +1,27 @@
+import type { ColorId, FlowerId, GreenName, PaperId, RibbonId } from "./ids";
+
+export type { ColorId, FlowerId, GreenName, PaperId, RibbonId } from "./ids";
+
+export type Stem = { f: FlowerId; c: ColorId };
+
+export type Bouquet = {
+  v: 1;
+  /** uint32, drives all randomness. */
+  seed: number;
+  /** 1 to 15 stems. The order sets the position in the bouquet. */
+  stems: Stem[];
+  greens: GreenName[];
+  paper: PaperId;
+  ribbon: RibbonId;
+  to: string;
+  from: string;
+  message: string;
+};
+
+export const LIMITS = {
+  minStems: 1,
+  maxStems: 15,
+  name: 40,
+  message: 280,
+  newlines: 8,
+} as const;
