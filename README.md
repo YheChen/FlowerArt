@@ -41,7 +41,7 @@ To try it on a phone in the same Wi-Fi, run `npm run build` and `npm start`, the
 
 | Variable | Needed | Purpose |
 |---|---|---|
-| `NEXT_PUBLIC_SITE_URL` | Online | The public address, for example `https://flowers.example.com`. Messengers use it to load the preview image. It becomes part of the pages, so build the app again after changing it |
+| `NEXT_PUBLIC_SITE_URL` | Online, except on Vercel | The public address, for example `https://flowers.example.com`. Messengers use it to load the preview image. It becomes part of the pages, so build the app again after changing it |
 | `DATABASE_URL` | No | A Postgres database. It turns on short links |
 | `RATE_LIMIT_SALT` | With a database | A long random text, for example from `openssl rand -hex 32`. The address of a visitor is only stored as a hash with this salt |
 | `TRUST_PROXY` | With a database | Which proxy tells the address of a visitor: `vercel`, `cloudflare` or `none` |
@@ -56,10 +56,15 @@ npm run db:migrate
 
 ## Put it online with Vercel
 
-1. Push this repository to GitHub and import it at https://vercel.com/new. The build settings are right as they are.
-2. Add `NEXT_PUBLIC_SITE_URL` under **Settings > Environment Variables** and deploy.
+Run this in the project folder. The first time, it asks you to log in and creates the project:
 
-That is all. Everything except short links works now.
+```bash
+npx vercel --prod
+```
+
+That is all. The build settings are right as they are, no variables are needed, and everything except short links works now. Run the same command again after every change. `.vercelignore` keeps backups and other private files out of the upload.
+
+Or push this repository to GitHub and import it at https://vercel.com/new. Then Vercel deploys every push by itself.
 
 To add short links:
 
