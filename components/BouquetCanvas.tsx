@@ -24,6 +24,8 @@ type Props = {
   className?: string;
   /** Receives the engine, for buttons that turn or open the bouquet. */
   ref?: Ref<Stage | null>;
+  /** The first picture is there. It needs the font, which can arrive later than the page. */
+  onReady?(): void;
   onPhase?(phase: Phase): void;
   onBackSeen?(): void;
 };
@@ -34,11 +36,12 @@ function flowersKey({ seed, stems, greens, paper, ribbon }: Bouquet): string {
 }
 
 /** Thin wrapper around the engine. It creates a stage on mount and frees it on unmount. */
-export function BouquetCanvas({ bouquet, wrapped = false, spin = 0, insets, label, className, ref, onPhase, onBackSeen }: Props) {
+export function BouquetCanvas({ bouquet, wrapped = false, spin = 0, insets, label, className, ref, onReady, onPhase, onBackSeen }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const flowers = useRef<{ key: string; mesh: MeshData } | null>(null);
 
+  const becomeReady = useEffectEvent(() => onReady?.());
   const changePhase = useEffectEvent((phase: Phase) => onPhase?.(phase));
   const seeBack = useEffectEvent(() => onBackSeen?.());
 
@@ -48,6 +51,7 @@ export function BouquetCanvas({ bouquet, wrapped = false, spin = 0, insets, labe
     const created = new Stage(box.current, {
       font: FONT,
       spin,
+      onReady: () => becomeReady(),
       onPhase: (phase) => changePhase(phase),
       onBackSeen: () => seeBack(),
     });

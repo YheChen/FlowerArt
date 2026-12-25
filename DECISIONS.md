@@ -81,6 +81,11 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 - **`/api/health` does not ask the database.** The app works without one, so a database that is down must not restart it. The builder falls back to the long link when storing fails.
 - **A short link belongs to the bouquet it was made for.** After any change, the long link is back in the field.
 
+## Vercel
+
+- **`NEXT_PUBLIC_SITE_URL` stays empty there.** Next.js then takes the address of the project for the preview image, and a new address only needs a new deployment.
+- **`.vercelignore` lists what stays on this computer.** The Vercel CLI uploads the whole folder and does not read `.gitignore`, and a backup of the database holds everybody's letters.
+
 ## Running it at home
 
 - **The app creates its tables when the container starts,** and the server starts even if that fails. After a power cut, Docker starts everything at once and in any order, and the flowers do not need the database.
@@ -94,6 +99,7 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 - **All pages share one preview image, the closed parcel.** It lies in `public/parcel.png` and is drawn by `npm run snapshot site`, like the icons. Nothing is drawn per bouquet, so a preview cannot give anything away.
 - **The icon is an "@",** which has stood for a rose in text messages for decades.
 - **The parcel fills the time until the scripts arrive with one quiet line of text,** and only after a second. On a fast connection nobody sees it.
+- **The unwrap button appears together with the parcel.** The parcel needs its font, which arrives later than the page. A tap in between would get lost.
 - **Checks use `zod/mini`.** It has the same checks as zod without its translations, which were a third of the page. It also never compiles code at run time, which the content security policy forbids.
 - **The on-screen keyboard shrinks the page** where the browser allows it, so the letter in the preview stays visible while somebody types.
 - **`npm run measure` turns the largest possible bouquet,** 15 stems with every kind of green, a long letter and paper. The numbers in the README are for that one.

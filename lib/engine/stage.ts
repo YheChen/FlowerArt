@@ -163,10 +163,10 @@ export class Stage {
     this.request();
   }
 
-  /** Opens the parcel. Does nothing when it is already open. */
+  /** Opens the parcel. Does nothing when it is already open or not on the screen yet. */
   unwrap(): void {
     const { parcel } = this;
-    if (parcel?.phase !== "closed") return;
+    if (!this.announced || parcel?.phase !== "closed") return;
     while (this.prepareOne());
     this.camera.spin = 0;
     if (parcel.calm) {

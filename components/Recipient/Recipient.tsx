@@ -16,6 +16,7 @@ import type { Phase } from "@/lib/engine/unwrap";
 /** What the person who gets the flowers sees: a parcel to open, then the bouquet and its letter. */
 export function Recipient({ bouquet }: { bouquet: Bouquet }) {
   const stage = useRef<Stage | null>(null);
+  const [ready, setReady] = useState(false);
   const [phase, setPhase] = useState<Phase>("closed");
   const [backSeen, setBackSeen] = useState(false);
   const [reading, setReading] = useState(false);
@@ -45,6 +46,7 @@ export function Recipient({ bouquet }: { bouquet: Bouquet }) {
         insets={insets}
         className={screen.canvas}
         label={phase === "open" ? `${flowers} The left and right arrow keys turn it.` : "A closed parcel"}
+        onReady={() => setReady(true)}
         onPhase={setPhase}
         onBackSeen={() => setBackSeen(true)}
       />
@@ -55,7 +57,13 @@ export function Recipient({ bouquet }: { bouquet: Bouquet }) {
         )}
         <div className={screen.buttons}>
           {phase === "closed" && (
-            <button type="button" className={controls.primary} onClick={() => stage.current?.unwrap()}>
+            // Comes together with the parcel, but keeps its place from the start so that nothing moves.
+            <button
+              type="button"
+              className={controls.primary}
+              style={{ visibility: ready ? undefined : "hidden" }}
+              onClick={() => stage.current?.unwrap()}
+            >
               Tap to unwrap
             </button>
           )}

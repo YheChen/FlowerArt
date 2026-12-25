@@ -165,7 +165,12 @@ test.describe("with a finger", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
   test("a tap opens the parcel and a swipe turns the bouquet", async ({ page }) => {
-    await page.goto(link);
+    // Over the internet, the font arrives well after the page. A tap must not get lost in between.
+    await page.route("**/*.woff2", async (route) => {
+      await new Promise((done) => setTimeout(done, 500));
+      await route.continue();
+    });
+    await page.goto(link, { waitUntil: "commit" });
     await expect(button(page, "Tap to unwrap")).toBeVisible();
     await page.touchscreen.tap(195, 400);
     await page.getByRole("button", { name: "Skip" }).tap();
