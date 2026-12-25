@@ -69,6 +69,22 @@ test("the grid follows the window and always covers whole pixels", async ({ page
   }
 });
 
+test("the picture stays sharp when the window moves to another screen", async ({ page }) => {
+  await mount(page);
+  const client = await page.context().newCDPSession(page);
+  for (const deviceScaleFactor of [2, 1, 3]) {
+    await client.send("Emulation.setDeviceMetricsOverride", { width: 640, height: 420, deviceScaleFactor, mobile: false });
+    // Real browsers announce the new screen with an event. This one does not, so the next frame has to notice.
+    await page.evaluate(() => (window as unknown as Win).harness.stage.request());
+    const pixels = () =>
+      page.evaluate(() => {
+        const canvas = document.querySelector("canvas")!;
+        return canvas.width / canvas.getBoundingClientRect().width;
+      });
+    await expect.poll(pixels).toBeCloseTo(deviceScaleFactor, 3);
+  }
+});
+
 test("dragging turns the bouquet with the pointer, all the way around", async ({ page }) => {
   await mount(page);
   let total = 0;

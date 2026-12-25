@@ -16,7 +16,7 @@ The flowers are real 3D shapes, drawn as characters in the browser. There are 12
 
 ## Run it on your computer
 
-You need Node.js 22.13 or newer.
+You need Node.js 22.13 or newer. Version 26, the current LTS release, is the best choice.
 
 ```bash
 npm install
@@ -34,6 +34,8 @@ Open http://localhost:3000. There is nothing to set up.
 | `npm run test:e2e` | Runs the browser tests. They need `npx playwright install chromium` once |
 | `npm run snapshot` | Draws every flower, parcel and letter into `snapshots/` |
 | `npm run measure` | Measures the [frame times](#frame-times) of the finished app |
+
+To try it on a phone in the same Wi-Fi, run `npm run build` and `npm start`, then open `http://` followed by the address of your computer and `:3000`. `npm run dev` only answers this computer.
 
 ## Settings
 

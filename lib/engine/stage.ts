@@ -136,6 +136,7 @@ export class Stage {
     );
     this.observer = new ResizeObserver(() => this.layout());
     this.observer.observe(container);
+    this.watchDensity();
     void this.loadFont();
   }
 
@@ -253,6 +254,17 @@ export class Stage {
     if (this.renderer instanceof GlRenderer) this.renderer.gl.getExtension("WEBGL_lose_context")?.loseContext();
     this.renderer = null;
     this.canvas.remove();
+  }
+
+  /** Another screen can have other pixels while the window keeps its size, which the observer does not notice. */
+  private watchDensity(): void {
+    const density = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    const changed = () => {
+      if (this.disposed) return;
+      this.request();
+      this.watchDensity();
+    };
+    density.addEventListener("change", changed, { once: true });
   }
 
   private listen(target: EventTarget, type: string, handler: (event: Event) => void): void {
@@ -497,6 +509,7 @@ export class Stage {
     // The springs of the camera need short steps to stay calm.
     for (let left = seconds; left > 0; left -= CAMERA_STEP) turning = this.camera.step(Math.min(CAMERA_STEP, left));
     const playing = this.parcel?.step(seconds) ?? false;
+    if (this.dpr !== (window.devicePixelRatio || 1)) this.layout();
     this.draw();
     this.report();
     if (!turning && !playing) {
