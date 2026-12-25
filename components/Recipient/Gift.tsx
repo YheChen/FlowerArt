@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { Notice } from "@/components/Notice";
+import { Waiting } from "@/components/Waiting";
 import { useInBrowser } from "@/components/useInBrowser";
 import { decode, type DecodeReason } from "@/lib/bouquet/codec";
 import { Recipient } from "./Recipient";
@@ -17,11 +18,16 @@ function BrokenLink({ reason }: { reason: DecodeReason }) {
   return <Notice title="This bouquet did not arrive">The link is damaged or was cut short. Ask for it again and copy all of it.</Notice>;
 }
 
+type Props = {
+  /** Null until the browser has read it from the address. */
+  payload: string | null;
+};
+
 /** Opens an encoded bouquet. Only the browser does this, so the source of the page never spells out the letter. */
-export function Gift({ payload }: { payload: string }) {
+export function Gift({ payload }: Props) {
   const inBrowser = useInBrowser();
-  const result = useMemo(() => (inBrowser ? decode(payload) : null), [inBrowser, payload]);
-  if (!result) return null;
+  const result = useMemo(() => (inBrowser && payload !== null ? decode(payload) : null), [inBrowser, payload]);
+  if (!result) return <Waiting>A parcel is on its way.</Waiting>;
   if (!result.ok) return <BrokenLink reason={result.reason} />;
   return <Recipient bouquet={result.bouquet} />;
 }

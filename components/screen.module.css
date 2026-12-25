@@ -67,3 +67,34 @@
     padding-top: 12px;
   }
 }
+
+/* A phone held sideways has no height to spare, so the text goes next to the picture. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .page {
+    display: grid;
+    grid-template: 2fr 3fr / 11fr 9fr;
+    min-height: 260px;
+  }
+
+  .canvas {
+    position: relative;
+    grid-area: 1 / 1 / 3 / 2;
+  }
+
+  .top,
+  .bottom {
+    position: relative;
+    grid-column: 2;
+    min-height: auto;
+    padding: 0 16px 16px;
+  }
+
+  .top {
+    align-self: end;
+  }
+
+  .bottom {
+    align-self: start;
+    justify-content: flex-start;
+  }
+}

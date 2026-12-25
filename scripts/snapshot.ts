@@ -3,18 +3,19 @@
  *
  *   npm run snapshot              every sheet
  *   npm run snapshot species      one sheet: species, small, thumbs, empty, surprise, bouquet, garden, counts, unwrap, story, letter or phone
+ *   npm run snapshot site         the icons and the preview image of the website, written to app/ and public/
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
+import { createCanvas, GlobalFonts, ImageData } from "@napi-rs/canvas";
 import { PNG } from "pngjs";
-import { getColor } from "@/lib/bouquet/catalog";
+import { getColor, getRibbon } from "@/lib/bouquet/catalog";
 import { COLOR, FLOWER, PAPER, RIBBON } from "@/lib/bouquet/ids";
 import { PRESETS } from "@/lib/bouquet/presets";
 import type { Bouquet, ColorId, FlowerId } from "@/lib/bouquet/types";
 import type { CanvasFactory } from "@/lib/engine/atlas";
 import { buildBouquet, type Arrangement } from "@/lib/engine/bouquet";
 import { viewCard } from "@/lib/engine/card";
-import { compositeCells } from "@/lib/engine/composite";
+import { BACKGROUND, compositeCells } from "@/lib/engine/composite";
 import { renderCells } from "@/lib/engine/cpu";
 import { driftPetals, petalBuffer } from "@/lib/engine/drift";
 import { chooseGrid } from "@/lib/engine/grid";
@@ -52,12 +53,12 @@ function sheet(images: Image[], columns: number): Image {
   return out;
 }
 
-function save(name: string, image: Image): void {
-  mkdirSync(OUT, { recursive: true });
+function save(name: string, image: Image, folder = OUT): void {
+  mkdirSync(folder, { recursive: true });
   const png = new PNG({ width: image.width, height: image.height });
   png.data = Buffer.from(image.data.buffer);
-  writeFileSync(`${OUT}/${name}.png`, PNG.sync.write(png));
-  console.log(`${OUT}/${name}.png  ${image.width}x${image.height}`);
+  writeFileSync(`${folder}/${name}.png`, PNG.sync.write(png));
+  console.log(`${folder}/${name}.png  ${image.width}x${image.height}`);
 }
 
 function view(partial: Partial<View>): View {
@@ -136,22 +137,23 @@ function letterTo(to: string, from: string, message: string, arrangement: Arrang
   return { v: 1, to, from, message, ...arrangement };
 }
 
+function pictureFor(width: number, height: number, dpr: number): Picture {
+  return { ...chooseGrid(width, height, dpr), dpr, top: 0, bottom: 0 };
+}
+
 /** Exactly what the stage shows on a screen of this size. */
 function screen(bouquet: Bouquet, width: number, height: number, dpr: number, yaw: number): Image {
-  const picture: Picture = { ...chooseGrid(width, height, dpr), dpr, top: 0, bottom: 0 };
-  return drawScene(KIT, composeScene(bouquet), picture, { yaw, pitch: 0.22 });
+  return drawScene(KIT, composeScene(bouquet), pictureFor(width, height, dpr), { yaw, pitch: 0.22 });
 }
 
 /** What the stage shows some seconds after the tap. The keyframes are exact here instead of blended. */
-function during(bouquet: Bouquet, width: number, height: number, dpr: number, seconds: number, yaw = 0): Image {
+function during(bouquet: Bouquet, picture: Picture, seconds: number, yaw = 0): Image {
   const scene = composeScene(bouquet);
   const parcel = new Unwrap(bouquet, scene.mesh.positions);
   if (seconds >= 0) parcel.start();
   parcel.step(Math.max(0, seconds));
   const { open, petals, letter, ...turn } = parcel.moment;
-  const grid = chooseGrid(width, height, dpr);
-  const pen = createPen(KIT, grid.cellW);
-  const picture: Picture = { ...grid, dpr, top: 0, bottom: 0 };
+  const pen = createPen(KIT, picture.cellW);
   const at = viewScene(scene, picture, readingOf(scene, picture), {
     yaw: yaw + turn.yaw,
     pitch: 0.22,
@@ -159,8 +161,9 @@ function during(bouquet: Bouquet, width: number, height: number, dpr: number, se
     letter,
     fit: fitBetween(parcel.fit, scene.fit, open),
   });
-  const card = scene.card && letter > 0 ? viewCard(scene.card, at, grid.cols, grid.rows, grid.cellW, null, letter) : null;
-  const cells = renderCells(buildBouquet(bouquet, { open }), at, grid.cols, grid.rows, pen.match, {
+  const { cols, rows, cellW } = picture;
+  const card = scene.card && letter > 0 ? viewCard(scene.card, at, cols, rows, cellW, null, letter) : null;
+  const cells = renderCells(buildBouquet(bouquet, { open }), at, cols, rows, pen.match, {
     card: card && scene.card?.mesh,
     cardMatrix: card?.matrix,
     petals: petals === null ? null : driftPetals(parcel.petals, petals, petalBuffer()),
@@ -243,7 +246,7 @@ const sheets: Record<string, () => void> = {
   story() {
     const bouquet = letterTo("Mei", "Leo", LONG_MESSAGE);
     const images: Image[] = [];
-    for (const seconds of [0.9, 1.3, 1.7, 2.1, 2.5, 2.9, 3.2, 3.5, 3.8]) images.push(during(bouquet, 1000, 760, 1, seconds));
+    for (const seconds of [0.9, 1.3, 1.7, 2.1, 2.5, 2.9, 3.2, 3.5, 3.8]) images.push(during(bouquet, pictureFor(1000, 760, 1), seconds));
     save("story", sheet(images, 3));
   },
   letter() {
@@ -263,7 +266,38 @@ const sheets: Record<string, () => void> = {
   },
 };
 
+const PAGE = `rgb(${BACKGROUND.join(" ")})`;
+
+/** A square with one large character. An @ is the head of the classic ASCII rose. */
+function icon(size: number, share: number): Image {
+  const ctx = createCanvas(size, size).getContext("2d");
+  ctx.fillStyle = PAGE;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = getRibbon(RIBBON.crimson).accent;
+  ctx.font = `700 ${size * share}px Atlas`;
+  ctx.textAlign = "center";
+  const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = ctx.measureText("@");
+  ctx.fillText("@", size / 2, (size + up - down) / 2);
+  return { width: size, height: size, data: ctx.getImageData(0, 0, size, size).data };
+}
+
+/** The closed parcel, 1200 by 630 pixels. Every shared link has this same picture. */
+function preview(): Image {
+  const picture: Picture = { cols: 150, rows: 39, cellW: 8, dpr: 1, top: 0, bottom: 0 };
+  const parcel = during(letterTo("", "", ""), picture, -1);
+  const out = createCanvas(1200, 630).getContext("2d");
+  out.fillStyle = PAGE;
+  out.fillRect(0, 0, 1200, 630);
+  out.putImageData(new ImageData(parcel.data as Uint8ClampedArray<ArrayBuffer>, parcel.width, parcel.height), 0, (630 - parcel.height) / 2);
+  return { width: 1200, height: 630, data: out.getImageData(0, 0, 1200, 630).data };
+}
+
 const wanted = process.argv.slice(2);
+if (wanted.includes("site")) {
+  save("icon", icon(96, 1.12), "app");
+  save("apple-icon", icon(180, 0.86), "app");
+  save("parcel", preview(), "public");
+}
 for (const [name, draw] of Object.entries(sheets)) {
   if (wanted.length === 0 || wanted.includes(name)) draw();
 }

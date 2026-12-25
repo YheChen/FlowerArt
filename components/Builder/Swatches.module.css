@@ -6,14 +6,16 @@
 /* Two rows of five on a phone, a single row where there is room. */
 .plain {
   display: grid;
-  grid-template-columns: repeat(5, 44px);
+  grid-template-columns: repeat(auto-fill, 44px);
   gap: 4px 16px;
+  max-width: 284px;
 }
 
 @container (min-width: 480px) {
   .plain {
     grid-template-columns: repeat(10, 44px);
     gap: 4px;
+    max-width: none;
   }
 }
 

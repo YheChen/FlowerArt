@@ -81,6 +81,16 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 - **`/api/health` does not ask the database.** The app works without one, so a database that is down must not restart it. The builder falls back to the long link when storing fails.
 - **A short link belongs to the bouquet it was made for.** After any change, the long link is back in the field.
 
+## Phones, keyboard and errors
+
+- **A phone held sideways shows the bouquet on the left and the text next to it.** With the text above and below, the flowers were only as tall as a thumb.
+- **All pages share one preview image, the closed parcel.** It lies in `public/parcel.png` and is drawn by `npm run snapshot site`, like the icons. Nothing is drawn per bouquet, so a preview cannot give anything away.
+- **The icon is an "@",** which has stood for a rose in text messages for decades.
+- **The parcel fills the time until the scripts arrive with one quiet line of text,** and only after a second. On a fast connection nobody sees it.
+- **Checks use `zod/mini`.** It has the same checks as zod without its translations, which were a third of the page. It also never compiles code at run time, which the content security policy forbids.
+- **The on-screen keyboard shrinks the page** where the browser allows it, so the letter in the preview stays visible while somebody types.
+- **`npm run measure` turns the largest possible bouquet,** 15 stems with every kind of green, a long letter and paper. The numbers in the README are for that one.
+
 ## Links
 
 - **Links carry a checksum.** Deflate has none, so a damaged link could otherwise open as a slightly wrong bouquet. The last element of the tuple is a 32 bit hash of the rest.

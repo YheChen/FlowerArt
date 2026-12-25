@@ -264,8 +264,8 @@
   }
 }
 
-/* Phones and narrow windows: the preview on top, the controls below. */
-@media (max-width: 999px) {
+/* Narrow windows: the preview on top, the controls below. A phone held sideways is too low for that. */
+@media (max-width: 599px), (max-width: 999px) and (min-height: 501px) {
   /* Fields that get the focus stay clear of the preview. */
   :global(html):has(.preview) {
     scroll-padding-top: calc(45svh + 32px);
@@ -303,5 +303,25 @@
 @media (max-width: 519px) {
   .home {
     display: none;
+  }
+}
+
+/* A phone held sideways: two columns, with nothing to spare. */
+@media (min-width: 600px) and (max-width: 999px) and (max-height: 500px) {
+  .toolbar {
+    justify-content: space-between;
+    padding: 0;
+  }
+
+  .home {
+    display: none;
+  }
+
+  .panel {
+    margin: 0 16px;
+  }
+
+  .section {
+    padding: 24px 0 32px;
   }
 }

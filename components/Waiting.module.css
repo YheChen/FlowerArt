@@ -1,0 +1,16 @@
+/* The text only shows when the scripts take longer than a second to arrive. */
+.waiting {
+  display: grid;
+  place-content: center;
+  min-height: 100dvh;
+  padding: 24px;
+  color: var(--dim);
+  text-align: center;
+  animation: late 0.3s 1s both;
+}
+
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}

@@ -121,3 +121,20 @@ test("after twenty short links the long link stays", async ({ page, request }) =
   await expect(page.getByText("The long link works just as well.")).toBeVisible();
   await expect(page.getByLabel("Link to the bouquet")).toHaveValue(/\/b#/);
 });
+
+test("a database that is down does not stop anybody", async ({ page }) => {
+  const broken = await startServer({ DATABASE_URL: "postgres://nobody@127.0.0.1:1/none", RATE_LIMIT_SALT: "pepper", TRUST_PROXY: "none" });
+  try {
+    const answer = await page.goto(`${broken.url}/s/0123456789`);
+    expect(answer?.status()).toBe(500);
+    await expect(page.getByRole("heading")).toHaveText("Something went wrong");
+    await expect(button(page, "Try again")).toBeVisible();
+    await page.getByRole("link", { name: "Make a bouquet" }).click();
+    await page.getByRole("button", { name: /^Add rose/ }).click();
+    await button(page, "Make a short link").click();
+    await expect(page.getByText("The short link could not be made. The long link works just as well.")).toBeVisible();
+    await expect(page.getByLabel("Link to the bouquet")).toHaveValue(/\/b#/);
+  } finally {
+    broken.stop();
+  }
+});

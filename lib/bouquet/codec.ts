@@ -1,5 +1,5 @@
 import { Inflate, deflateSync, strFromU8, strToU8 } from "fflate";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { greenFromId } from "./catalog";
 import { GREEN } from "./ids";
 import { bouquetSchema } from "./schema";
@@ -24,8 +24,8 @@ export type DecodeResult = { ok: true; bouquet: Bouquet } | { ok: false; reason:
 const wireSchema = z.tuple([
   z.literal(1),
   z.number(),
-  z.array(z.number()).max(64),
-  z.array(z.number()).max(16),
+  z.array(z.number()).check(z.maxLength(64)),
+  z.array(z.number()).check(z.maxLength(16)),
   z.number(),
   z.number(),
   z.string(),

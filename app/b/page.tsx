@@ -1,8 +1,7 @@
-import type { Metadata } from "next";
 import { LinkedGift } from "@/components/Recipient/LinkedGift";
-import { GIFT_TITLE } from "@/lib/app";
+import { GIFT_METADATA } from "@/lib/app";
 
-export const metadata: Metadata = { title: GIFT_TITLE };
+export const metadata = GIFT_METADATA;
 
 export default function LinkPage() {
   return <LinkedGift />;

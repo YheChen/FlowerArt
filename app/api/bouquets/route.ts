@@ -1,10 +1,10 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { MAX_ENCODED, decode, encode } from "@/lib/bouquet/codec";
 import { saveBouquet } from "@/lib/server/bouquets";
 import { getDb } from "@/lib/server/db";
 import { clientKey, secondsLeft, takeTurn } from "@/lib/server/rateLimit";
 
-const bodySchema = z.object({ payload: z.string().max(MAX_ENCODED) });
+const bodySchema = z.object({ payload: z.string().check(z.maxLength(MAX_ENCODED)) });
 /** Room for the payload and the JSON around it. */
 const MAX_BODY = MAX_ENCODED + 64;
 
