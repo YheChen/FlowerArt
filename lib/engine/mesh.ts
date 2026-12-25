@@ -61,7 +61,7 @@ export function place(m: Frame, x: number, y: number, z: number): Vec3 {
 export type MeshData = {
   /** x, y, z per vertex. */
   positions: Float32Array;
-  /** r, g, b and one spare byte per vertex. */
+  /** r, g, b and how much light reaches the vertex. */
   colors: Uint8Array;
   /** petal id and head id per vertex. */
   ids: Uint16Array;
@@ -93,6 +93,8 @@ function grow<T extends Float32Array | Uint8Array | Uint16Array | Uint32Array>(s
 
 export class Mesh {
   head = HEAD_NONE;
+  /** How much light reaches a point. The inside of a bouquet is darker than its surface. */
+  cover: (x: number, y: number, z: number) => number = () => 1;
   readonly bloom: number;
   readonly detail: number;
   readonly positionsOnly: boolean;
@@ -157,7 +159,9 @@ export class Mesh {
         this.colors[c++] = Math.round(Math.max(0, Math.min(1, rgb[0])) * 255);
         this.colors[c++] = Math.round(Math.max(0, Math.min(1, rgb[1])) * 255);
         this.colors[c++] = Math.round(Math.max(0, Math.min(1, rgb[2])) * 255);
-        this.colors[c++] = 255;
+        const at = d >> 1;
+        const lit = this.cover(this.positions[at * 3], this.positions[at * 3 + 1], this.positions[at * 3 + 2]);
+        this.colors[c++] = Math.round(Math.max(0, Math.min(1, lit)) * 255);
         this.ids[d++] = id;
         this.ids[d++] = this.head;
       }

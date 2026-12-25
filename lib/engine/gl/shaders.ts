@@ -1,0 +1,227 @@
+import { GLYPH_COUNT, GLYPH_DOT, LEVELS } from "../glyphs";
+import { LOOK, OCCLUSION_TAPS, SEAM_TAPS } from "../look";
+import { CAMERA_DISTANCE, FAR, NEAR, SUB_X, SUB_Y } from "../view";
+
+/** Depth is stored in 16 bits over this range of view space, about 0.0001 per step. */
+const DEPTH_MIN = -4;
+const DEPTH_RANGE = 8;
+
+function float(n: number): string {
+  const s = String(n);
+  return /[.e]/.test(s) ? s : `${s}.0`;
+}
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp usampler2D;
+`;
+
+/** Pass 1. Blends unwrap keyframes, then projects. */
+export const GEOMETRY_VS = `${HEAD}
+layout(location = 0) in vec3 aPrev;
+layout(location = 1) in vec3 aFrom;
+layout(location = 2) in vec3 aTo;
+layout(location = 3) in vec3 aNext;
+layout(location = 4) in vec4 aColor;
+layout(location = 5) in uvec2 aIds;
+uniform vec4 uBlend;
+uniform vec4 uView[3];
+uniform vec2 uFocal;
+out vec3 vPos;
+out vec4 vColor;
+flat out uvec2 vIds;
+
+void main() {
+  vec4 p = vec4(aPrev * uBlend.x + aFrom * uBlend.y + aTo * uBlend.z + aNext * uBlend.w, 1.0);
+  vPos = vec3(dot(uView[0], p), dot(uView[1], p), dot(uView[2], p));
+  vColor = aColor;
+  vIds = aIds;
+  float w = ${float(CAMERA_DISTANCE)} - vPos.z;
+  // y points down, so row 0 of every texture is the top row of the picture.
+  gl_Position = vec4(
+    vPos.x * uFocal.x,
+    -vPos.y * uFocal.y,
+    w * ${float((FAR + NEAR) / (FAR - NEAR))} - ${float((2 * FAR * NEAR) / (FAR - NEAR))},
+    w
+  );
+}
+`;
+
+export const GEOMETRY_FS = `${HEAD}
+in vec3 vPos;
+in vec4 vColor;
+flat in uvec2 vIds;
+layout(location = 0) out vec4 oColor;
+layout(location = 1) out uvec4 oMeta;
+
+void main() {
+  // The flat normal of the triangle. Petals are lit on both sides, so it is turned to the camera.
+  vec3 n = cross(dFdx(vPos), dFdy(vPos));
+  n /= max(length(n), 1e-12);
+  if (n.z < 0.0) n = -n;
+  float facing = dot(n, vec3(${LOOK.light.map(float).join(", ")}));
+  float light = ${float(LOOK.ambient)} + ${float(LOOK.diffuse)} * max(0.0, facing * ${float(LOOK.wrapScale)} + ${float(LOOK.wrapBias)});
+  oColor = vec4(vColor.rgb, light * vColor.a);
+  float depth = clamp((vPos.z - ${float(DEPTH_MIN)}) / ${float(DEPTH_RANGE)}, 0.0, 1.0);
+  oMeta = uvec4(vIds, uint(depth * 65535.0 + 0.5), 1u);
+}
+`;
+
+export const FULLSCREEN_VS = `${HEAD}
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+function taps(list: readonly (readonly [number, number])[], call: string): string {
+  let out = "";
+  for (const [x, y] of list) out += `  ${call}(at, me, size, ivec2(${x}, ${y}));\n`;
+  return out;
+}
+
+/** Pass 2. Seams between petals, occlusion, tone curve. */
+export const SHADE_FS = `${HEAD}
+uniform sampler2D uColor;
+uniform usampler2D uMeta;
+out vec4 oTone;
+
+bool seam = false;
+float occlusion = 0.0;
+
+bool look(ivec2 to, ivec2 size, out uvec4 other) {
+  if (to.x < 0 || to.y < 0 || to.x >= size.x || to.y >= size.y) return false;
+  other = texelFetch(uMeta, to, 0);
+  return other.x != 0u;
+}
+
+float closer(uvec4 other, uvec4 me) {
+  return (float(other.z) - float(me.z)) * ${float(DEPTH_RANGE / 65535)};
+}
+
+void seamTap(ivec2 at, uvec4 me, ivec2 size, ivec2 offset) {
+  uvec4 other;
+  if (!look(at + offset, size, other)) return;
+  if (other.x != me.x && closer(other, me) > ${float(LOOK.seamDepth)}) seam = true;
+}
+
+void occlusionTap(ivec2 at, uvec4 me, ivec2 size, ivec2 offset) {
+  uvec4 other;
+  if (!look(at + offset, size, other)) return;
+  float dz = closer(other, me);
+  if (dz > ${float(LOOK.occlusionStart)}) {
+    occlusion += min(1.0, dz * ${float(LOOK.occlusionGain)}) * (other.y != me.y ? ${float(LOOK.otherHead)} : ${float(LOOK.sameHead)});
+  }
+}
+
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  ivec2 size = textureSize(uMeta, 0);
+  uvec4 me = texelFetch(uMeta, at, 0);
+  if (me.x == 0u) {
+    oTone = vec4(0.0);
+    return;
+  }
+${taps(SEAM_TAPS, "seamTap")}${taps(OCCLUSION_TAPS, "occlusionTap")}
+  vec4 color = texelFetch(uColor, at, 0);
+  float light = color.a * max(${float(LOOK.occlusionFloor)}, 1.0 - ${float(LOOK.occlusionStrength)} * occlusion);
+  if (seam) light *= ${float(LOOK.seamTone)};
+  float value = max(color.r, max(color.g, color.b));
+  float tone = ${float(LOOK.gain)} * pow(light, ${float(LOOK.gamma)}) * (${float(LOOK.toneBase)} + ${float(LOOK.toneColor)} * value);
+  oTone = vec4(color.rgb, min(1.0, tone));
+}
+`;
+
+/** Pass 3. Reduces each block of samples to a glyph and a color. */
+export const GLYPH_FS = `${HEAD}
+uniform sampler2D uTone;
+uniform usampler2D uMeta;
+uniform vec4 uCoverage[${GLYPH_COUNT * 2}];
+out vec4 oCell;
+
+void main() {
+  ivec2 cell = ivec2(gl_FragCoord.xy);
+  ivec2 origin = cell * ivec2(${SUB_X}, ${SUB_Y});
+  float v[8];
+  vec3 color = vec3(0.0);
+  float sum = 0.0;
+  float top = 0.0;
+  float hits = 0.0;
+  for (int j = 0; j < ${SUB_Y}; j++) {
+    for (int i = 0; i < ${SUB_X}; i++) {
+      ivec2 at = origin + ivec2(i, j);
+      vec4 s = texelFetch(uTone, at, 0);
+      v[j * ${SUB_X} + i] = s.a;
+      if (texelFetch(uMeta, at, 0).x == 0u) continue;
+      color += s.rgb * s.a;
+      sum += s.a;
+      top = max(top, s.a);
+      hits += 1.0;
+    }
+  }
+  if (hits == 0.0) {
+    oCell = vec4(0.0);
+    return;
+  }
+
+  // Contrast inside the cell picks the shape, overall brightness picks the density.
+  float density = pow(top, ${float(LOOK.densityPower)});
+  float peak = max(top, 1e-4);
+  for (int i = 0; i < 8; i++) {
+    float level = pow(v[i] / peak, ${float(LOOK.shapePower)}) * density;
+    v[i] = min(${float(LEVELS)}, floor(level * ${float(LEVELS)} + 0.5)) / ${float(LEVELS)};
+  }
+  vec4 upper = vec4(v[0], v[1], v[2], v[3]);
+  vec4 lower = vec4(v[4], v[5], v[6], v[7]);
+
+  ivec3 best = ivec3(0);
+  vec3 dist = vec3(1e9);
+  for (int g = 0; g < ${GLYPH_COUNT}; g++) {
+    vec4 a = uCoverage[g * 2] - upper;
+    vec4 b = uCoverage[g * 2 + 1] - lower;
+    float d = dot(a, a) + dot(b, b);
+    if (d < dist.x) {
+      dist = vec3(d, dist.xy);
+      best = ivec3(g, best.xy);
+    } else if (d < dist.y) {
+      dist = vec3(dist.x, d, dist.y);
+      best = ivec3(best.x, g, best.y);
+    } else if (d < dist.z) {
+      dist.z = d;
+      best.z = g;
+    }
+  }
+  // Variety among near-equal glyphs depends on the position only, so nothing shimmers.
+  float limit = dist.x * 1.25 + 0.03;
+  int choice = (cell.y * 7 + cell.x * 13 + ((cell.y * cell.x) >> 2)) % 3;
+  int glyph = best.x;
+  if (choice == 1 && dist.y <= limit) glyph = best.y;
+  if (choice == 2 && dist.z <= limit) glyph = best.z;
+  // A cell that shows something never turns into a gap.
+  if (glyph == 0) glyph = ${GLYPH_DOT};
+
+  float gain = (${float(LOOK.colorBase)} + ${float(LOOK.colorTone)} * (sum / hits)) / max(sum, 1e-4);
+  oCell = vec4(min(vec3(1.0), color * gain), float(glyph) / 255.0);
+}
+`;
+
+/** Pass 4. Draws the glyphs at whole device pixels. */
+export const COMPOSITE_FS = `${HEAD}
+uniform sampler2D uCells;
+uniform sampler2D uAtlas;
+uniform ivec2 uCellSize;
+uniform int uHeight;
+uniform vec3 uBackground;
+out vec4 oColor;
+
+void main() {
+  ivec2 pixel = ivec2(int(gl_FragCoord.x), uHeight - 1 - int(gl_FragCoord.y));
+  ivec2 cell = pixel / uCellSize;
+  ivec2 inside = pixel - cell * uCellSize;
+  vec4 c = texelFetch(uCells, cell, 0);
+  int glyph = int(c.a * 255.0 + 0.5);
+  float ink = texelFetch(uAtlas, ivec2(glyph * uCellSize.x + inside.x, inside.y), 0).r;
+  oColor = vec4(mix(uBackground, c.rgb, ink), 1.0);
+}
+`;

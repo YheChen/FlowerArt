@@ -1,4 +1,5 @@
 import { cellHash, type GlyphMatcher } from "./glyphs";
+import { LOOK, OCCLUSION_TAPS, SEAM_TAPS } from "./look";
 import type { MeshData } from "./mesh";
 import { CAMERA_DISTANCE, SUB_X, SUB_Y, viewMatrix, type View } from "./view";
 
@@ -26,8 +27,6 @@ export type Cells = {
   /** r, g, b per cell. */
   color: Uint8Array;
 };
-
-const LIGHT = [-0.45, 0.72, 0.53];
 
 /** Pass 1: z-buffered triangles with color, lambert light, ids and depth. */
 export function rasterize(mesh: MeshData, view: View, cols: number, rows: number): GBuffer {
@@ -88,8 +87,8 @@ export function rasterize(mesh: MeshData, view: View, cols: number, rows: number
       ny = -ny;
       nz = -nz;
     }
-    const facing = (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / l;
-    const light = 0.3 + 0.7 * Math.max(0, facing * 0.75 + 0.25);
+    const facing = (nx * LOOK.light[0] + ny * LOOK.light[1] + nz * LOOK.light[2]) / l;
+    const light = LOOK.ambient + LOOK.diffuse * Math.max(0, facing * LOOK.wrapScale + LOOK.wrapBias);
 
     const petalId = mesh.ids[a * 2];
     const headId = mesh.ids[a * 2 + 1];
@@ -107,7 +106,8 @@ export function rasterize(mesh: MeshData, view: View, cols: number, rows: number
         g.depth[i] = z;
         g.petal[i] = petalId;
         g.head[i] = headId;
-        g.light[i] = light;
+        const cover = (wa * mesh.colors[a * 4 + 3] + wb * mesh.colors[b * 4 + 3] + wc * mesh.colors[c * 4 + 3]) / 255;
+        g.light[i] = light * cover;
         for (let k = 0; k < 3; k++) {
           g.color[i * 3 + k] =
             (wa * mesh.colors[a * 4 + k] + wb * mesh.colors[b * 4 + k] + wc * mesh.colors[c * 4 + k]) / 255;
@@ -117,24 +117,6 @@ export function rasterize(mesh: MeshData, view: View, cols: number, rows: number
   }
   return g;
 }
-
-/** Offsets in samples. The first four find seams, the rest find what stands in front. */
-export const SEAM_TAPS = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-] as const;
-export const OCCLUSION_TAPS = [
-  [4, 0],
-  [-4, 0],
-  [0, 7],
-  [0, -7],
-  [3, 5],
-  [-3, 5],
-  [3, -5],
-  [-3, -5],
-] as const;
 
 /** Pass 2: seams between petals, occlusion and the tone curve. */
 export function shade(g: GBuffer): Float32Array {
@@ -150,7 +132,7 @@ export function shade(g: GBuffer): Float32Array {
         const ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
         const j = ny * width + nx;
-        if (petal[j] !== petal[i] && depth[j] - depth[i] > 0.012) seam = true;
+        if (petal[j] !== petal[i] && depth[j] - depth[i] > LOOK.seamDepth) seam = true;
       }
       let occlusion = 0;
       for (const [dx, dy] of OCCLUSION_TAPS) {
@@ -159,12 +141,14 @@ export function shade(g: GBuffer): Float32Array {
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
         const j = ny * width + nx;
         const dz = depth[j] - depth[i];
-        if (dz > 0.02) occlusion += Math.min(1, dz * 6) * (head[j] !== head[i] ? 1.7 : 1);
+        if (dz > LOOK.occlusionStart) {
+          occlusion += Math.min(1, dz * LOOK.occlusionGain) * (head[j] !== head[i] ? LOOK.otherHead : LOOK.sameHead);
+        }
       }
-      let L = light[i] * Math.max(0.12, 1 - 0.075 * occlusion);
-      if (seam) L *= 0.12;
-      const luma = 0.3 * color[i * 3] + 0.59 * color[i * 3 + 1] + 0.11 * color[i * 3 + 2];
-      out[i] = Math.min(1, 1.15 * Math.pow(L, 1.35) * (0.7 + 0.5 * luma));
+      let L = light[i] * Math.max(LOOK.occlusionFloor, 1 - LOOK.occlusionStrength * occlusion);
+      if (seam) L *= LOOK.seamTone;
+      const value = Math.max(color[i * 3], color[i * 3 + 1], color[i * 3 + 2]);
+      out[i] = Math.min(1, LOOK.gain * Math.pow(L, LOOK.gamma) * (LOOK.toneBase + LOOK.toneColor * value));
     }
   }
   return out;
@@ -200,11 +184,11 @@ export function toCells(g: GBuffer, tone: Float32Array, match: GlyphMatcher): Ce
       }
       if (hits === 0) continue;
       // Contrast inside the cell picks the shape, overall brightness picks the density.
-      const density = Math.pow(top, 1.15);
-      for (let i = 0; i < 8; i++) v[i] = Math.pow(v[i] / top, 1.8) * density;
+      const density = Math.pow(top, LOOK.densityPower);
+      for (let i = 0; i < 8; i++) v[i] = Math.pow(v[i] / top, LOOK.shapePower) * density;
       const cell = r * cols + c;
       cells.glyph[cell] = match(v, cellHash(r, c));
-      const gain = ((0.62 + 0.75 * (sum / hits)) * 255) / sum;
+      const gain = ((LOOK.colorBase + LOOK.colorTone * (sum / hits)) * 255) / sum;
       cells.color[cell * 3] = Math.min(255, red * gain);
       cells.color[cell * 3 + 1] = Math.min(255, green * gain);
       cells.color[cell * 3 + 2] = Math.min(255, blue * gain);

@@ -1,0 +1,212 @@
+import type { Atlas } from "../atlas";
+import { BACKGROUND } from "../composite";
+import type { Cells } from "../cpu";
+import { GLYPH_COUNT } from "../glyphs";
+import type { MeshData } from "../mesh";
+import type { Renderer } from "../renderer";
+import { CAMERA_DISTANCE, SUB_X, SUB_Y, viewMatrix, type View } from "../view";
+import { MeshBuffers } from "./mesh-buffers";
+import { createFramebuffer, createProgram, createTexture, type Program } from "./program";
+import { COMPOSITE_FS, FULLSCREEN_VS, GEOMETRY_FS, GEOMETRY_VS, GLYPH_FS, SHADE_FS } from "./shaders";
+
+type Targets = {
+  color: WebGLTexture;
+  meta: WebGLTexture;
+  depth: WebGLRenderbuffer;
+  geometry: WebGLFramebuffer;
+  tone: WebGLTexture;
+  shade: WebGLFramebuffer;
+  cells: WebGLTexture;
+  glyphs: WebGLFramebuffer;
+};
+
+/** The four passes of section 4 of the plan, in raw WebGL2. */
+export class GlRenderer implements Renderer {
+  readonly gl: WebGL2RenderingContext;
+  cols = 0;
+  rows = 0;
+
+  private readonly geometry: Program;
+  private readonly shade: Program;
+  private readonly glyph: Program;
+  private readonly composite: Program;
+  private readonly empty: WebGLVertexArrayObject;
+  private targets: Targets | null = null;
+  private atlas: Atlas | null = null;
+  private atlasTexture: WebGLTexture | null = null;
+  private mesh: MeshBuffers | null = null;
+
+  /** Returns null when the browser has no WebGL2. */
+  static create(canvas: HTMLCanvasElement | OffscreenCanvas): GlRenderer | null {
+    const gl = canvas.getContext("webgl2", {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: "high-performance",
+    }) as WebGL2RenderingContext | null;
+    if (!gl) return null;
+    return new GlRenderer(gl);
+  }
+
+  private constructor(gl: WebGL2RenderingContext) {
+    this.gl = gl;
+    this.geometry = createProgram(gl, GEOMETRY_VS, GEOMETRY_FS);
+    this.shade = createProgram(gl, FULLSCREEN_VS, SHADE_FS);
+    this.glyph = createProgram(gl, FULLSCREEN_VS, GLYPH_FS);
+    this.composite = createProgram(gl, FULLSCREEN_VS, COMPOSITE_FS);
+    this.empty = gl.createVertexArray();
+    // Ids are integers, so nothing may ever mix two pixels.
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DITHER);
+    gl.disable(gl.CULL_FACE);
+  }
+
+  /** Sets the grid and the glyphs, and sizes the canvas to whole cells. */
+  setGrid(cols: number, rows: number, atlas: Atlas): void {
+    const { gl } = this;
+    if (atlas !== this.atlas) {
+      this.atlas = atlas;
+      if (this.atlasTexture) gl.deleteTexture(this.atlasTexture);
+      const width = atlas.cellW * GLYPH_COUNT;
+      const strip = new Uint8Array(width * atlas.cellH);
+      for (let g = 0; g < GLYPH_COUNT; g++) {
+        for (let y = 0; y < atlas.cellH; y++) {
+          const from = (g * atlas.cellH + y) * atlas.cellW;
+          strip.set(atlas.alpha.subarray(from, from + atlas.cellW), y * width + g * atlas.cellW);
+        }
+      }
+      this.atlasTexture = createTexture(gl, gl.R8, width, atlas.cellH, gl.RED, gl.UNSIGNED_BYTE, strip);
+    }
+    const width = cols * atlas.cellW;
+    const height = rows * atlas.cellH;
+    if (gl.canvas.width !== width || gl.canvas.height !== height) {
+      gl.canvas.width = width;
+      gl.canvas.height = height;
+    }
+    if (cols === this.cols && rows === this.rows && this.targets) return;
+    this.cols = cols;
+    this.rows = rows;
+    this.freeTargets();
+
+    const w = cols * SUB_X;
+    const h = rows * SUB_Y;
+    const color = createTexture(gl, gl.RGBA8, w, h, gl.RGBA, gl.UNSIGNED_BYTE);
+    const meta = createTexture(gl, gl.RGBA16UI, w, h, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT);
+    const depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    const tone = createTexture(gl, gl.RGBA8, w, h, gl.RGBA, gl.UNSIGNED_BYTE);
+    const cells = createTexture(gl, gl.RGBA8, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE);
+    this.targets = {
+      color,
+      meta,
+      depth,
+      geometry: createFramebuffer(gl, [color, meta], depth),
+      tone,
+      shade: createFramebuffer(gl, [tone]),
+      cells,
+      glyphs: createFramebuffer(gl, [cells]),
+    };
+  }
+
+  /** `keyframes` is how many position sets will follow through `setKeyframe`. */
+  setMesh(mesh: MeshData, keyframes = 1): void {
+    this.mesh?.dispose();
+    this.mesh = new MeshBuffers(this.gl, mesh, keyframes);
+  }
+
+  setKeyframe(slot: number, positions: Float32Array): void {
+    this.mesh?.setKeyframe(slot, positions);
+  }
+
+  render(view: View, morph = 1): void {
+    const { gl, targets, atlas } = this;
+    if (!targets || !atlas || gl.isContextLost()) return;
+    const w = this.cols * SUB_X;
+    const h = this.rows * SUB_Y;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.geometry);
+    gl.viewport(0, 0, w, h);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+    gl.clearBufferuiv(gl.COLOR, 1, [0, 0, 0, 0]);
+    gl.clearBufferfv(gl.DEPTH, 0, [1]);
+    gl.useProgram(this.geometry.handle);
+    gl.uniform4fv(this.geometry.uniform("uView"), new Float32Array(viewMatrix(view)));
+    const focal = view.scale * CAMERA_DISTANCE * 2;
+    gl.uniform2f(this.geometry.uniform("uFocal"), focal / w, focal / h);
+    this.mesh?.draw(morph, this.geometry.uniform("uBlend"));
+    gl.disable(gl.DEPTH_TEST);
+
+    gl.bindVertexArray(this.empty);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.shade);
+    gl.useProgram(this.shade.handle);
+    this.bind(this.shade, "uColor", 0, targets.color);
+    this.bind(this.shade, "uMeta", 1, targets.meta);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.glyphs);
+    gl.viewport(0, 0, this.cols, this.rows);
+    gl.useProgram(this.glyph.handle);
+    this.bind(this.glyph, "uTone", 0, targets.tone);
+    this.bind(this.glyph, "uMeta", 1, targets.meta);
+    gl.uniform4fv(this.glyph.uniform("uCoverage"), atlas.coverage);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+    gl.useProgram(this.composite.handle);
+    this.bind(this.composite, "uCells", 0, targets.cells);
+    this.bind(this.composite, "uAtlas", 1, this.atlasTexture);
+    gl.uniform2i(this.composite.uniform("uCellSize"), atlas.cellW, atlas.cellH);
+    gl.uniform1i(this.composite.uniform("uHeight"), gl.canvas.height);
+    gl.uniform3f(this.composite.uniform("uBackground"), BACKGROUND[0] / 255, BACKGROUND[1] / 255, BACKGROUND[2] / 255);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+  }
+
+  private bind(program: Program, name: string, unit: number, texture: WebGLTexture | null): void {
+    const { gl } = this;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(program.uniform(name), unit);
+  }
+
+  /** Reads the glyphs of the last frame back. Slow, for tests only. */
+  readCells(): Cells {
+    const { gl, cols, rows, targets } = this;
+    const pixels = new Uint8Array(cols * rows * 4);
+    if (targets) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, targets.glyphs);
+      gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    const cells: Cells = { cols, rows, glyph: new Uint8Array(cols * rows), color: new Uint8Array(cols * rows * 3) };
+    for (let i = 0; i < cols * rows; i++) {
+      cells.glyph[i] = pixels[i * 4 + 3];
+      for (let k = 0; k < 3; k++) cells.color[i * 3 + k] = pixels[i * 4 + k];
+    }
+    return cells;
+  }
+
+  private freeTargets(): void {
+    const { gl, targets } = this;
+    if (!targets) return;
+    for (const texture of [targets.color, targets.meta, targets.tone, targets.cells]) gl.deleteTexture(texture);
+    for (const framebuffer of [targets.geometry, targets.shade, targets.glyphs]) gl.deleteFramebuffer(framebuffer);
+    gl.deleteRenderbuffer(targets.depth);
+    this.targets = null;
+  }
+
+  dispose(): void {
+    const { gl } = this;
+    this.freeTargets();
+    this.mesh?.dispose();
+    this.mesh = null;
+    if (this.atlasTexture) gl.deleteTexture(this.atlasTexture);
+    gl.deleteVertexArray(this.empty);
+    for (const program of [this.geometry, this.shade, this.glyph, this.composite]) gl.deleteProgram(program.handle);
+  }
+}
