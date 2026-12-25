@@ -70,6 +70,17 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 - **The text below the bouquet keeps the same height in every phase,** so the bouquet never jumps when a button changes.
 - **"Read the letter" shows as soon as the parcel is open,** as the plan asks. The hint about the back goes away once the back was turned to the front.
 
+## Server
+
+- **`/s/<id>` hands the encoded bouquet to the browser,** which decodes it there. The source of the page never spells out the letter or the flowers, not even for a preview robot that reads the text of a page.
+- **The server decodes every bouquet and stores it encoded again.** Only what our own codec wrote ends up in the database.
+- **Short links need `RATE_LIMIT_SALT` as well as `DATABASE_URL`.** Without a salt, a hash of an address could be reversed by trying all addresses. The server says so in its log and works on without short links.
+- **`TRUST_PROXY=none`, or a missing or misspelled value, puts everybody into one budget.** No header can be believed then, and Next.js does not hand out the address of the connection.
+- **An IPv6 visitor is counted by the first 64 bits.** Every home gets that many addresses for itself.
+- **The hour is an hour of the clock.** That is what the table in the plan can hold, and one statement counts and checks at once, so requests at the same time cannot slip through.
+- **`/api/health` does not ask the database.** The app works without one, so a database that is down must not restart it. The builder falls back to the long link when storing fails.
+- **A short link belongs to the bouquet it was made for.** After any change, the long link is back in the field.
+
 ## Links
 
 - **Links carry a checksum.** Deflate has none, so a damaged link could otherwise open as a slightly wrong bouquet. The last element of the tuple is a 32 bit hash of the rest.

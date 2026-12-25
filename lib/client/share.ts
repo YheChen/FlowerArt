@@ -10,6 +10,39 @@ export function longLink(bouquet: Bouquet): string {
   return `${window.location.origin}/b#${encode(bouquet)}`;
 }
 
+/** Whether this server can store bouquets. Any trouble counts as a no, because long links always work. */
+export async function canShorten(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/health");
+    const health: unknown = await response.json();
+    return typeof health === "object" && health !== null && "shortLinks" in health && health.shortLinks === true;
+  } catch {
+    return false;
+  }
+}
+
+export type ShortLink = { ok: true; link: string } | { ok: false; reason: "limit" | "failed" };
+
+/** Stores the bouquet on the server and returns the address of its short link. */
+export async function shortLink(bouquet: Bouquet): Promise<ShortLink> {
+  try {
+    const response = await fetch("/api/bouquets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payload: encode(bouquet) }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (response.status === 429) return { ok: false, reason: "limit" };
+    const answer: unknown = await response.json();
+    if (response.ok && typeof answer === "object" && answer !== null && "id" in answer && typeof answer.id === "string") {
+      return { ok: true, link: `${window.location.origin}/s/${answer.id}` };
+    }
+  } catch {
+    // No connection, no answer in time or no JSON. The long link stays.
+  }
+  return { ok: false, reason: "failed" };
+}
+
 /** Copies text. Returns false when the browser does not allow it. */
 export async function copyText(text: string): Promise<boolean> {
   try {
