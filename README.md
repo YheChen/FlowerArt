@@ -81,7 +81,7 @@ This is for an app on Vercel and a laptop with [Docker](https://docs.docker.com/
    ssh t14 'cd ascii-bouquet && docker compose up -d --build --wait'
    ```
 
-2. Open it to the internet. The first time, this prints a link where you allow Funnel for your network. After that it prints the address:
+2. Open it to the internet. The first time, this prints a link where you allow Funnel for your network. After that it prints the address, which can take ten minutes to work:
 
    ```bash
    ssh -t t14 'sudo tailscale funnel --bg --https=8443 8787'
