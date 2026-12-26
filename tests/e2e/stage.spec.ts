@@ -69,6 +69,30 @@ test("the grid follows the window and always covers whole pixels", async ({ page
   }
 });
 
+test("every resolution has its own grid, and the letter keeps its size", async ({ page }) => {
+  // Large enough for normal cells of 6 pixels.
+  await page.setViewportSize({ width: 1000, height: 620 });
+  await openHarness(page);
+  await page.evaluate((list) => (window as unknown as Win).harness.mount(list, {}, "Hello Amy"), stems);
+  const measure = (steps: number) =>
+    page.evaluate((wanted) => {
+      const { stage } = (window as unknown as Win).harness;
+      stage.setResolution(wanted);
+      return { columns: stage.size.cols, letter: stage.textSize?.column };
+    }, steps);
+  const normal = await measure(0);
+  expect(normal.letter).toBeGreaterThan(4);
+  let before = 0;
+  for (const steps of [-2, -1, 0, 1, 2, 3]) {
+    const { columns, letter } = await measure(steps);
+    expect(columns).toBeGreaterThan(before);
+    expect(letter).toBeCloseTo(normal.letter!, 0);
+    await page.waitForTimeout(100);
+    expect(await inked(page)).toBeGreaterThan(0.04);
+    before = columns;
+  }
+});
+
 test("the picture stays sharp when the window moves to another screen", async ({ page }) => {
   await mount(page);
   const client = await page.context().newCDPSession(page);

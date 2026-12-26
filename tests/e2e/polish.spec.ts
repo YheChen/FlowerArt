@@ -97,6 +97,11 @@ for (const [device, viewport] of Object.entries({
     await button(page, "Read the letter").click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await inspect(page, "the letter");
+    await page.keyboard.press("Escape");
+    await page.getByRole("img").focus();
+    for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("slider")).toBeVisible();
+    await inspect(page, "the open parcel with its slider");
 
     await page.goto("/b#nothing");
     await expect(page.getByRole("heading")).toHaveText("This bouquet did not arrive");
@@ -153,6 +158,9 @@ test("everything works with the keyboard alone", async ({ page }) => {
   await expect(page.getByText("There is something on the back.")).toBeVisible();
   for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowLeft");
   await expect(page.getByText("There is something on the back.")).toBeHidden();
+  await tabTo(page, "Resolution");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "high");
   await tabTo(page, "Read the letter");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Hello");

@@ -8,32 +8,46 @@ export type Grid = {
 };
 
 export const MIN_COLS = 64;
+/** The smallest cell, in device pixels. */
+const SMALLEST = 3;
+/** The most steps toward finer characters. */
+export const FINEST = 3;
 const PHONE_WIDTH = 640;
 const PHONE_COLS = 88;
 const PHONE_MOST = 90;
 const DESKTOP_ROWS = 100;
 
 /**
- * Picks the cell size from the size of the canvas, in CSS pixels. Phones get 72 to 90 columns.
- * Larger screens get about 100 rows, but never glyphs too small to read.
- * `quality` below 1 makes cells larger for slow devices.
+ * The width of a cell after some steps toward finer characters, or toward coarser ones below 0.
+ * Every step has 1.4 times as many columns as the one before. Where the pixels of a screen are too
+ * large for that, the steps get shorter, so that all of them still change the picture. Only cells
+ * that start with less than 6 pixels do not have enough whole pixels left for three different steps.
  */
-export function chooseGrid(width: number, height: number, dpr: number, quality = 1): Grid {
+export function resizeCell(cell: number, steps: number): number {
+  const ratio = steps > 0 ? Math.min(Math.SQRT2, (cell / SMALLEST) ** (1 / FINEST)) : Math.SQRT2;
+  return cell / ratio ** steps;
+}
+
+/**
+ * Picks the cell size from the size of the canvas, in CSS pixels. Phones get 72 to 90 columns.
+ * Larger screens get about 100 rows, but never glyphs too small to read. `steps` is what the
+ * viewer wants, see `resizeCell`. `quality` below 1 makes cells larger for slow devices.
+ */
+export function chooseGrid(width: number, height: number, dpr: number, steps = 0, quality = 1): Grid {
   const deviceW = Math.max(1, Math.round(width * dpr));
   const deviceH = Math.max(1, Math.round(height * dpr));
   let cell: number;
   if (width < PHONE_WIDTH) {
-    cell = width / PHONE_COLS;
+    cell = Math.max(Math.round((width * dpr) / PHONE_COLS), Math.ceil(deviceW / PHONE_MOST));
   } else {
     const sharp = dpr >= 1.5;
     const least = height < 560 ? 4 : sharp ? 5 : 6;
-    cell = Math.max(least, height / DESKTOP_ROWS / 2);
+    cell = Math.max(least, height / DESKTOP_ROWS / 2) * dpr;
   }
-  let cellW = Math.max(3, Math.round((cell * dpr) / quality));
-  if (width < PHONE_WIDTH) cellW = Math.max(cellW, Math.ceil(deviceW / PHONE_MOST));
+  const wanted = resizeCell(cell, steps);
   // Slow devices step down, but the picture keeps at least this many columns.
-  const widest = Math.max(3, Math.floor(deviceW / MIN_COLS));
-  if (quality < 1) cellW = Math.min(cellW, widest);
+  const widest = Math.max(wanted, Math.floor(deviceW / MIN_COLS));
+  const cellW = Math.max(SMALLEST, Math.round(Math.min(wanted / quality, widest)));
   return {
     cols: Math.max(1, Math.floor(deviceW / cellW)),
     rows: Math.max(1, Math.floor(deviceH / (cellW * 2))),

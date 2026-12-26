@@ -192,6 +192,12 @@
   accent-color: var(--accent);
 }
 
+.scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .letter {
   display: grid;
   grid-template-columns: 1fr 1fr;

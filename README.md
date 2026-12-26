@@ -4,7 +4,7 @@ Make a bouquet out of text characters, write a letter and send both as a link. W
 
 ![The closed parcel, the open bouquet and the letter on its back](docs/overview.png)
 
-The flowers are real 3D shapes, drawn as characters in the browser. There are 12 kinds of flowers, 3 kinds of greenery, 5 papers and 6 ribbons. The bouquet and the letter are written into the link itself, so sharing needs no account and no database.
+The flowers are real 3D shapes, drawn as characters in the browser. There are 12 kinds of flowers, 3 kinds of greenery, 5 papers and 6 ribbons. A slider sets the resolution, from a few large characters to many tiny ones. The bouquet and the letter are written into the link itself, so sharing needs no account and no database.
 
 - [Run it on your computer](#run-it-on-your-computer)
 - [Settings](#settings)
@@ -280,14 +280,17 @@ Every petal is a small grid of triangles, bent along a curve. The graphics card 
 
 ## Frame times
 
-`npm run measure` turns the largest possible bouquet for five seconds under a moving pointer: 15 flowers, every kind of greenery and a long letter.
+`npm run measure` turns the largest possible bouquet for three seconds under a moving pointer, first at the normal resolution and then at the highest: 15 flowers, every kind of greenery and a long letter.
 
-| Window | Average time per frame | Frames per second | Time for drawing |
-|---|---|---|---|
-| 1440 x 900 at double resolution | 16.7 ms | 60 | 5.5 ms |
-| 390 x 844 at triple resolution, like a phone | 16.7 ms | 60 | 1.0 ms |
-| The same without a graphics card | 29.9 ms | 33 | 25 ms |
+| Window | Slider | Average time per frame | Frames per second | Time for drawing |
+|---|---|---|---|---|
+| 1440 x 900 on a sharp screen, 2 pixels per point | normal | 16.7 ms | 60 | 5.5 ms |
+| | highest | 16.7 ms | 60 | 6.8 ms |
+| 390 x 844 with 3 pixels per point, like a phone | normal | 16.7 ms | 60 | 1.1 ms |
+| | highest | 16.7 ms | 60 | 1.3 ms |
+| The same without a graphics card | normal | 33.0 ms | 30 | 25 ms |
+| | highest | 40.7 ms | 25 | 31 ms |
 
-Measured on 24 December 2026 on an Apple M4 with 10 cores and 16 GB of memory, with macOS 27.0 and Chromium 161 without a visible window. 60 frames per second is the pace of the screen, so most of the time the app only waits. The chip saves power when it has little to do. At full speed, the large window takes 1.4 ms as well.
+Measured on 26 December 2026 on an Apple M4 with 10 cores and 16 GB of memory, with macOS 27.0 and Chromium 161 without a visible window. 60 frames per second is the pace of the screen, so most of the time the app only waits. The chip saves power when it has little to do, so drawing could be faster than in this table.
 
-No real phone was measured. The last row is the closest answer: the processor alone manages a window of that size with more than 30 frames per second. When a device needs more than 24 ms per frame, the app tries larger and fewer characters, and keeps them if that helps.
+No real phone was measured. The last two rows are the closest answer: the processor alone manages a window of that size with 25 to 30 frames per second. When a device needs more than 24 ms per frame, the app tries larger and fewer characters, and keeps them if that helps.

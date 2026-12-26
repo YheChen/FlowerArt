@@ -53,8 +53,19 @@ export const GREEN = {
   babysbreath: 3,
 } as const;
 
+/** Links without a resolution are normal. */
+export const RESOLUTION = {
+  lowest: 1,
+  low: 2,
+  normal: 3,
+  high: 4,
+  higher: 5,
+  highest: 6,
+} as const;
+
 export type FlowerId = (typeof FLOWER)[keyof typeof FLOWER];
 export type ColorId = (typeof COLOR)[keyof typeof COLOR];
 export type PaperId = (typeof PAPER)[keyof typeof PAPER];
 export type RibbonId = (typeof RIBBON)[keyof typeof RIBBON];
 export type GreenName = keyof typeof GREEN;
+export type ResolutionId = (typeof RESOLUTION)[keyof typeof RESOLUTION];

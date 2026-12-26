@@ -75,6 +75,39 @@
   opacity: 1;
 }
 
+/* A line with a mark for each of the six stops. The handle is 16 px wide, with 8 px around it that can be grabbed as well. */
+.slider {
+  appearance: none;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  background:
+    linear-gradient(var(--edge), var(--edge)) center / calc(100% - 30px) 2px no-repeat,
+    repeating-linear-gradient(to right, var(--edge) 0 2px, transparent 2px calc((100% - 2px) / 5)) center / calc(100% - 30px) 12px no-repeat;
+  cursor: pointer;
+  forced-color-adjust: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 44px;
+  border: 8px solid transparent;
+  background: var(--accent) padding-box;
+}
+
+.slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 32px;
+  height: 44px;
+  border: 8px solid transparent;
+  border-radius: 0;
+  background: var(--accent) padding-box;
+}
+
 /* Only for pointers that can hover. On touch screens the color would stay after a tap. */
 @media (hover: hover) {
   .button:hover:enabled,

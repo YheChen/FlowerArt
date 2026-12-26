@@ -1,5 +1,5 @@
 import * as z from "zod/mini";
-import { isColorId, isFlowerId, isPaperId, isRibbonId } from "./catalog";
+import { isColorId, isFlowerId, isPaperId, isResolutionId, isRibbonId } from "./catalog";
 import { countNewlines, hasUnsafeText, textLength } from "./text";
 import { LIMITS, type Bouquet } from "./types";
 
@@ -9,6 +9,7 @@ const flowerId = z.int().check(z.refine(isFlowerId, "unknown flower"));
 const colorId = z.int().check(z.refine(isColorId, "unknown color"));
 const paperId = z.int().check(z.refine(isPaperId, "unknown paper"));
 const ribbonId = z.int().check(z.refine(isRibbonId, "unknown ribbon"));
+const resolutionId = z.int().check(z.refine(isResolutionId, "unknown resolution"));
 
 const plainText = (max: number) =>
   z.string().check(
@@ -33,6 +34,7 @@ export const bouquetSchema = z.strictObject({
   to: name,
   from: name,
   message: plainText(LIMITS.message).check(z.refine((s) => countNewlines(s) <= LIMITS.newlines, "too many line breaks")),
+  resolution: z.optional(resolutionId),
 });
 
 /** A bouquet that somebody is still working on. It may have no flowers yet. */

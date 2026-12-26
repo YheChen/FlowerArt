@@ -1,6 +1,6 @@
 import { SPECIES } from "@/lib/engine/species";
-import { COLOR, GREEN, PAPER, RIBBON } from "./ids";
-import type { ColorId, FlowerId, GreenName, PaperId, RibbonId, TonePair } from "./types";
+import { COLOR, GREEN, PAPER, RESOLUTION, RIBBON } from "./ids";
+import type { ColorId, FlowerId, GreenName, PaperId, ResolutionId, RibbonId, TonePair } from "./types";
 
 export type FlowerInfo = {
   id: FlowerId;
@@ -20,6 +20,12 @@ export type RibbonInfo = {
   accent: string;
 };
 export type GreenInfo = { id: number; key: GreenName; name: string };
+export type ResolutionInfo = {
+  id: ResolutionId;
+  name: string;
+  /** Steps toward finer characters, or toward coarser ones below 0. See `resizeCell`. */
+  steps: number;
+};
 
 /** Names and colors live in each species file, so a new flower is described in one place. */
 export const FLOWERS: readonly FlowerInfo[] = SPECIES;
@@ -60,6 +66,16 @@ export const GREENS: readonly GreenInfo[] = [
   { id: GREEN.babysbreath, key: "babysbreath", name: "baby's breath" },
 ];
 
+/** From coarse to fine, like on the slider. */
+export const RESOLUTIONS: readonly ResolutionInfo[] = [
+  { id: RESOLUTION.lowest, name: "lowest", steps: -2 },
+  { id: RESOLUTION.low, name: "low", steps: -1 },
+  { id: RESOLUTION.normal, name: "normal", steps: 0 },
+  { id: RESOLUTION.high, name: "high", steps: 1 },
+  { id: RESOLUTION.higher, name: "higher", steps: 2 },
+  { id: RESOLUTION.highest, name: "highest", steps: 3 },
+];
+
 function index<T extends { id: number }>(items: readonly T[]): Map<number, T> {
   const map = new Map<number, T>();
   for (const item of items) map.set(item.id, item);
@@ -71,6 +87,7 @@ const colorById = index(COLORS);
 const paperById = index(PAPERS);
 const ribbonById = index(RIBBONS);
 const greenById = index(GREENS);
+const resolutionById = index(RESOLUTIONS);
 
 function pick<T>(map: Map<number, T>, id: number, what: string): T {
   const found = map.get(id);
@@ -82,11 +99,13 @@ export const getFlower = (id: FlowerId) => pick(flowerById, id, "flower");
 export const getColor = (id: ColorId) => pick(colorById, id, "color");
 export const getPaper = (id: PaperId) => pick(paperById, id, "paper");
 export const getRibbon = (id: RibbonId) => pick(ribbonById, id, "ribbon");
+export const getResolution = (id: ResolutionId = RESOLUTION.normal) => pick(resolutionById, id, "resolution");
 
 export const isFlowerId = (id: number): id is FlowerId => flowerById.has(id);
 export const isColorId = (id: number): id is ColorId => colorById.has(id);
 export const isPaperId = (id: number): id is PaperId => paperById.has(id);
 export const isRibbonId = (id: number): id is RibbonId => ribbonById.has(id);
+export const isResolutionId = (id: number): id is ResolutionId => resolutionById.has(id);
 
 export function greenFromId(id: number): GreenName | undefined {
   return greenById.get(id)?.key;

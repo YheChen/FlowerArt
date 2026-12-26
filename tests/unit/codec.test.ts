@@ -1,7 +1,7 @@
-import { deflateSync, strToU8 } from "fflate";
+import { deflateSync, inflateSync, strToU8 } from "fflate";
 import { describe, expect, test } from "vitest";
 import { MAX_DECODED, MAX_ENCODED, decode, encode } from "@/lib/bouquet/codec";
-import { COLOR, FLOWER, PAPER, RIBBON } from "@/lib/bouquet/ids";
+import { COLOR, FLOWER, PAPER, RESOLUTION, RIBBON } from "@/lib/bouquet/ids";
 import type { Bouquet } from "@/lib/bouquet/types";
 import { randomBouquet, testRng } from "./random-bouquet";
 
@@ -23,12 +23,20 @@ const sample: Bouquet = {
 const pack = (value: unknown) =>
   Buffer.from(deflateSync(strToU8(typeof value === "string" ? value : JSON.stringify(value)))).toString("base64url");
 
+/** The same hash as in the codec, to forge links that only break one rule. */
+function checksum(text: string): string {
+  let h = 0x811c9dc5;
+  for (const byte of strToU8(text)) h = Math.imul(h ^ byte, 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
 describe("round trip", () => {
   test("1,000 random bouquets survive", () => {
     const next = testRng(20261224);
     let longest = 0;
+    const fine = [undefined, RESOLUTION.lowest, RESOLUTION.low, RESOLUTION.high, RESOLUTION.higher, RESOLUTION.highest];
     for (let i = 0; i < 1000; i++) {
-      const bouquet = randomBouquet(next);
+      const bouquet: Bouquet = { ...randomBouquet(next), resolution: fine[i % fine.length] };
       const payload = encode(bouquet);
       longest = Math.max(longest, payload.length);
       expect(payload).toMatch(/^[A-Za-z0-9_-]+$/);
@@ -57,6 +65,25 @@ describe("round trip", () => {
     // A link made by the first version. If this test fails, shared links are broken.
     const old = "HcvBCsMgEATQX1k8LwGtbfDYQ6H_kHiwuCFbGhNUCvv3WXIZ5g3MZNG74MNjdOGOKjWOESeHt6iwaJ6bGE1YKlPJWl9_qgJ7IdgX6Cs1Am6wpXwNP-qdahvmMpd3Og6BD9e-5iSDfi2L_3Iz8QQ";
     expect(decode(old)).toEqual({ ok: true, bouquet: sample });
+  });
+
+  test("a normal resolution is not written into the link, so it looks like the ones from before", () => {
+    const payload = encode(sample);
+    expect(encode({ ...sample, resolution: RESOLUTION.normal })).toBe(payload);
+    const written = JSON.parse(Buffer.from(inflateSync(Buffer.from(payload, "base64url"))).toString()) as unknown[];
+    expect(written).toHaveLength(10);
+    expect(written.slice(6, 9)).toEqual([sample.to, sample.from, sample.message]);
+  });
+
+  test("an unknown resolution is refused, even with a matching checksum", () => {
+    const fine = encode({ ...sample, resolution: RESOLUTION.highest });
+    const parts = JSON.parse(Buffer.from(inflateSync(Buffer.from(fine, "base64url"))).toString()) as unknown[];
+    expect(parts).toHaveLength(11);
+    expect(decode(pack(parts))).toEqual({ ok: true, bouquet: { ...sample, resolution: RESOLUTION.highest } });
+    for (const resolution of [0, 7, 2.5, -1, "5", null]) {
+      const body = [...parts.slice(0, 9), resolution];
+      expect(decode(pack([...body, checksum(JSON.stringify(body))]))).toEqual({ ok: false, reason: "invalid" });
+    }
   });
 });
 
@@ -120,5 +147,6 @@ test("encode refuses a bouquet that breaks a rule", () => {
   expect(() => encode({ ...sample, message: "a".repeat(281) })).toThrow();
   expect(() => encode({ ...sample, message: "\n".repeat(9) })).toThrow();
   expect(() => encode({ ...sample, to: "a\nb" })).toThrow();
+  expect(() => encode({ ...sample, resolution: 7 as never })).toThrow();
   expect(() => encode({ ...sample, stems: [{ f: 99 as never, c: COLOR.red }] })).toThrow();
 });

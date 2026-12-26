@@ -1,5 +1,7 @@
+import { getResolution } from "@/lib/bouquet/catalog";
 import { encode } from "@/lib/bouquet/codec";
 import type { Bouquet } from "@/lib/bouquet/types";
+import { resizeCell } from "@/lib/engine/grid";
 import { composeScene, type Picture } from "@/lib/engine/scene";
 import { drawScene, sceneToText } from "@/lib/engine/still";
 import { DEFAULT_PITCH } from "@/lib/engine/view";
@@ -82,12 +84,16 @@ export async function bouquetAsText(bouquet: Bouquet): Promise<string> {
   return parts.join("\n\n");
 }
 
-const PNG: Picture = { cols: 130, rows: 78, cellW: 12, dpr: 2, top: 0, bottom: 0 };
+const PNG = { width: 1560, height: 1872, cellW: 12 };
 
-/** The front of the bouquet, 1560 by 1872 pixels. */
+/** The front of the bouquet, about 1560 by 1872 pixels at every resolution. */
 export async function bouquetAsPng(bouquet: Bouquet): Promise<Blob> {
-  await getPen(PNG.cellW);
-  const image = drawScene(KIT, composeScene(bouquet), PNG, { yaw: 0, pitch: DEFAULT_PITCH });
+  const cellW = Math.round(resizeCell(PNG.cellW, getResolution(bouquet.resolution).steps));
+  const cols = Math.floor(PNG.width / cellW);
+  const rows = Math.floor(PNG.height / cellW / 2);
+  const picture: Picture = { cols, rows, cellW, dpr: 2, top: 0, bottom: 0 };
+  await getPen(cellW);
+  const image = drawScene(KIT, composeScene(bouquet), picture, { yaw: 0, pitch: DEFAULT_PITCH });
   const canvas = document.createElement("canvas");
   canvas.width = image.width;
   canvas.height = image.height;

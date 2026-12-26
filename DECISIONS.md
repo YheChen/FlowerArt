@@ -66,7 +66,20 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 - **The two columns start at 1000 px.** Below that, four flowers do not fit next to each other in the right column.
 - **Thumbnails are drawn by the CPU renderer** in idle time, at the exact size of their button, and kept in memory.
 - **"Copy as text" adds the letter below the flowers** and is 64 characters wide, so mail programs do not wrap it.
-- **The PNG shows the front only,** 1560 by 1872 pixels, whatever the size of the window is.
+- **The PNG shows the front only,** about 1560 by 1872 pixels, whatever the size of the window is. It has the resolution of the bouquet.
+
+## Resolution
+
+- **The resolution is part of the gift.** Whoever makes the bouquet picks it, and the link carries it. The person who gets it can still change it, but only on their own screen.
+- **It counts steps, not columns.** A phone and a large screen have very different grids, so "150 columns" would be coarse on one and fine on the other. Each device starts from the grid that suits it, goes up to two steps coarser or three steps finer, and gets 1.4 times as many columns with every step.
+- **A character never gets smaller than 3 by 6 pixels.** Below that, nobody can tell the characters apart. Where three full steps do not fit above that limit, they are shorter. In a low window with large pixels, two neighboring stops can look the same, because there is no whole pixel between them.
+- **Normal is not written into the link.** Every link from before stays the same to the last character, and a link without a resolution means normal.
+- **It is a slider,** because the picture answers at once and nobody has to know the names of six levels. Screen readers hear the names.
+- **One move of the slider is one step for undo,** however many stops it passes.
+- **On the gift page, the slider takes the place of the hint about the back** once the back was seen. Until then, finding the letter comes first.
+- **The letter does not follow it.** The text has its own grid and stays easy to read. Loose petals do follow: each of them is one character, so they are tiny at the finest setting.
+- **The frame governor starts over after every change.** What it learned about one grid says nothing about the next.
+- **Without WebGL2 the picture gets one step finer at most.** The processor draws every point by itself then, and more of them would make turning the bouquet jerky.
 
 ## Gift
 

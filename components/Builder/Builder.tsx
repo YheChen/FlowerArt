@@ -13,6 +13,7 @@ import type { Stage } from "@/lib/engine/stage";
 import styles from "./Builder.module.css";
 import { FlowersSection } from "./FlowersSection";
 import { LetterSection } from "./LetterSection";
+import { ResolutionSection } from "./ResolutionSection";
 import { ShareSection } from "./ShareSection";
 import { WrapSection } from "./WrapSection";
 
@@ -75,6 +76,7 @@ export function Builder() {
       <div className={styles.panel}>
         <FlowersSection stems={bouquet.stems} selected={selected} edit={edit} />
         <WrapSection paper={bouquet.paper} ribbon={bouquet.ribbon} greens={bouquet.greens} edit={edit} />
+        <ResolutionSection resolution={bouquet.resolution} edit={edit} />
         <LetterSection to={bouquet.to} from={bouquet.from} message={bouquet.message} edit={edit} onWriting={showLetter} />
         <ShareSection bouquet={bouquet} />
       </div>

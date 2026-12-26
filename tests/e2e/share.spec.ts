@@ -75,6 +75,49 @@ test("a bouquet travels in its link to a clean browser", async ({ page, browser 
   await context.close();
 });
 
+test("the bouquet arrives in the resolution of its sender, and the guest can change it", async ({ page, browser }) => {
+  // Waits for the first picture. Before that, there is no grid.
+  const columns = async (screen: Page) => Number(await screen.locator("canvas[data-ready]").getAttribute("data-columns"));
+  const slider = (screen: Page) => screen.getByRole("slider", { name: "Resolution" });
+  await openBuilder(page);
+  await add(page, "peony");
+  await expect(slider(page)).toHaveAttribute("aria-valuetext", "normal");
+  const normal = await copied(page, "Copy link", /Link copied/);
+  const before = await columns(page);
+  await slider(page).press("End");
+  await expect(slider(page)).toHaveAttribute("aria-valuetext", "highest");
+  await expect.poll(() => columns(page)).toBeGreaterThan(before * 1.5);
+  const highest = await copied(page, "Copy link", /Link copied/);
+  // Going all the way there is one step for undo.
+  await button(page, "Undo").click();
+  await expect(slider(page)).toHaveAttribute("aria-valuetext", "normal");
+  await expect.poll(() => columns(page)).toBe(before);
+
+  const context = await browser.newContext({ viewport: { width: 900, height: 640 } });
+  const guest = await context.newPage();
+  await guest.goto(normal);
+  await expect(button(guest, "Tap to unwrap")).toBeVisible();
+  const usual = await columns(guest);
+  await guest.goto("/");
+  await guest.goto(highest);
+  await expect(button(guest, "Tap to unwrap")).toBeVisible();
+  expect(await columns(guest)).toBeGreaterThan(usual * 1.5);
+  await button(guest, "Tap to unwrap").click();
+  await button(guest, "Skip").click();
+
+  // First the hint, and once that has done its job, the slider in its place.
+  await expect(guest.getByText("Drag to turn it around.")).toBeVisible();
+  await expect(slider(guest)).toBeHidden();
+  await picture(guest).focus();
+  for (let i = 0; i < 12; i++) await guest.keyboard.press("ArrowRight");
+  await expect(slider(guest)).toHaveAttribute("aria-valuetext", "highest");
+  await slider(guest).press("Home");
+  await expect(slider(guest)).toHaveAttribute("aria-valuetext", "lowest");
+  await expect.poll(() => columns(guest)).toBeLessThan(usual * 0.7);
+  expect(guest.url()).toBe(highest);
+  await context.close();
+});
+
 test("the draft is still there after a reload, and undo takes steps back", async ({ page }) => {
   await openBuilder(page);
   await add(page, "daisy");

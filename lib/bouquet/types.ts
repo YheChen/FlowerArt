@@ -1,6 +1,6 @@
-import type { ColorId, FlowerId, GreenName, PaperId, RibbonId } from "./ids";
+import type { ColorId, FlowerId, GreenName, PaperId, ResolutionId, RibbonId } from "./ids";
 
-export type { ColorId, FlowerId, GreenName, PaperId, RibbonId } from "./ids";
+export type { ColorId, FlowerId, GreenName, PaperId, ResolutionId, RibbonId } from "./ids";
 
 /** A deep tone for the base of a petal and a light tone for its edge, as hex colors. */
 export type TonePair = readonly [deep: string, light: string];
@@ -19,6 +19,8 @@ export type Bouquet = {
   to: string;
   from: string;
   message: string;
+  /** How fine the characters are. Without it, the resolution is normal. */
+  resolution?: ResolutionId;
 };
 
 export const LIMITS = {

@@ -1,7 +1,7 @@
 import { Inflate, deflateSync, strFromU8, strToU8 } from "fflate";
 import * as z from "zod/mini";
 import { greenFromId } from "./catalog";
-import { GREEN } from "./ids";
+import { GREEN, RESOLUTION } from "./ids";
 import { bouquetSchema } from "./schema";
 import type { Bouquet, GreenName } from "./types";
 
@@ -9,7 +9,9 @@ import type { Bouquet, GreenName } from "./types";
  * Link format, version 1:
  *
  *   tuple -> JSON -> deflate-raw -> base64url
- *   [1, seed, [f, c, f, c, ...], [green ids], paper, ribbon, to, from, message, check]
+ *   [1, seed, [f, c, f, c, ...], [green ids], paper, ribbon, to, from, message, resolution, check]
+ *
+ * The resolution came later. It is left out when it is normal, so old links still mean the same.
  *
  * `check` is a hash of everything before it. Deflate has no checksum of its own, so without
  * it a damaged link could open as a slightly wrong bouquet instead of an error page.
@@ -21,7 +23,7 @@ export const MAX_DECODED = 8192;
 export type DecodeReason = "empty" | "too-large" | "corrupt" | "unsupported" | "invalid";
 export type DecodeResult = { ok: true; bouquet: Bouquet } | { ok: false; reason: DecodeReason };
 
-const wireSchema = z.tuple([
+const bodySchema = z.tuple([
   z.literal(1),
   z.number(),
   z.array(z.number()).check(z.maxLength(64)),
@@ -31,7 +33,7 @@ const wireSchema = z.tuple([
   z.string(),
   z.string(),
   z.string(),
-  z.string(),
+  z.optional(z.number()),
 ]);
 
 function checksum(text: string): string {
@@ -83,6 +85,7 @@ export function encode(bouquet: Bouquet): string {
   const greens: number[] = [];
   for (const green of b.greens) greens.push(GREEN[green]);
   const body = [1, b.seed, stems, greens, b.paper, b.ribbon, b.to, b.from, b.message];
+  if (b.resolution !== undefined && b.resolution !== RESOLUTION.normal) body.push(b.resolution);
   const json = JSON.stringify([...body, checksum(JSON.stringify(body))]);
   return toBase64Url(deflateSync(strToU8(json), { level: 9, mem: 8 }));
 }
@@ -98,12 +101,14 @@ function decodeUnsafe(input: string): DecodeResult {
   if (bytes === null) return { ok: false, reason: "too-large" };
 
   const raw: unknown = JSON.parse(strFromU8(bytes));
-  if (Array.isArray(raw) && typeof raw[0] === "number" && raw[0] > 1) return { ok: false, reason: "unsupported" };
+  if (!Array.isArray(raw)) return { ok: false, reason: "invalid" };
+  if (typeof raw[0] === "number" && raw[0] > 1) return { ok: false, reason: "unsupported" };
 
-  const wire = wireSchema.safeParse(raw);
-  if (!wire.success) return { ok: false, reason: "invalid" };
-  const [v, seed, flat, greenIds, paper, ribbon, to, from, message, check] = wire.data;
-  if (check !== checksum(JSON.stringify(wire.data.slice(0, -1)))) return { ok: false, reason: "corrupt" };
+  const check: unknown = raw.pop();
+  const body = bodySchema.safeParse(raw);
+  if (!body.success) return { ok: false, reason: "invalid" };
+  if (check !== checksum(JSON.stringify(body.data))) return { ok: false, reason: "corrupt" };
+  const [v, seed, flat, greenIds, paper, ribbon, to, from, message, resolution] = body.data;
   if (flat.length % 2 !== 0) return { ok: false, reason: "invalid" };
 
   const stems: { f: number; c: number }[] = [];
@@ -111,7 +116,7 @@ function decodeUnsafe(input: string): DecodeResult {
   const greens: (GreenName | undefined)[] = [];
   for (const id of greenIds) greens.push(greenFromId(id));
 
-  const parsed = bouquetSchema.safeParse({ v, seed, stems, greens, paper, ribbon, to, from, message });
+  const parsed = bouquetSchema.safeParse({ v, seed, stems, greens, paper, ribbon, to, from, message, resolution });
   if (!parsed.success) return { ok: false, reason: "invalid" };
   return { ok: true, bouquet: parsed.data as Bouquet };
 }

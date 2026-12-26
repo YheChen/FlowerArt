@@ -8,7 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createCanvas, GlobalFonts, ImageData } from "@napi-rs/canvas";
 import { PNG } from "pngjs";
-import { getColor, getRibbon } from "@/lib/bouquet/catalog";
+import { RESOLUTIONS, getColor, getRibbon } from "@/lib/bouquet/catalog";
 import { COLOR, FLOWER, PAPER, RIBBON } from "@/lib/bouquet/ids";
 import { PRESETS } from "@/lib/bouquet/presets";
 import type { Bouquet, ColorId, FlowerId } from "@/lib/bouquet/types";
@@ -257,6 +257,17 @@ const sheets: Record<string, () => void> = {
     const images: Image[] = [];
     for (const seconds of [0.5, 0.8, 1, 1.2, 1.4, 1.6, 1.8, 2, 2.3, 2.7, 3.2, 3.8]) images.push(during(bouquet, pictureFor(760, 760, 1), seconds));
     save("story", sheet(images, 4));
+  },
+  /** The same bouquet at every resolution, on a phone and on a laptop. */
+  levels() {
+    for (const [name, width, height, dpr] of [["phone", 390, 500, 3], ["laptop", 800, 720, 1], ["retina", 640, 640, 2]] as const) {
+      for (const { id, name: level, steps } of RESOLUTIONS) {
+        const picture: Picture = { ...chooseGrid(width, height, dpr, steps), dpr, top: 0, bottom: 0 };
+        const image = drawScene(KIT, composeScene(letterTo("", "", "")), picture, { yaw: 0, pitch: 0.22 });
+        console.log(`${name}, ${level}: ${picture.cols} by ${picture.rows} cells of ${picture.cellW} pixels`);
+        save(`level-${name}-${id}`, image);
+      }
+    }
   },
   /** Every paper, closed and while it folds back, with more and more flowers. */
   papers() {

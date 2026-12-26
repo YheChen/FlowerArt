@@ -4,7 +4,7 @@ import { Camera } from "./camera";
 import { nearness, viewCard, type Card, type CardView, type Reading } from "./card";
 import { driftPetals, petalBuffer } from "./drift";
 import { GlRenderer } from "./gl/renderer";
-import { FrameGovernor, chooseGrid, type Grid } from "./grid";
+import { FrameGovernor, chooseGrid, resizeCell, type Grid } from "./grid";
 import { attachInput } from "./input";
 import { drawLetter, type LetterBitmap } from "./letter";
 import { CanvasRenderer, type Renderer } from "./renderer";
@@ -33,6 +33,8 @@ export type Insets = { top: number; bottom: number };
 
 const SOFTWARE_COLS = 72;
 const SOFTWARE_ROWS = 60;
+/** The most steps toward finer characters that work without a graphics card. */
+const SOFTWARE_FINEST = 1;
 const LETTER_WEIGHT = 400;
 const FADE_MS = 450;
 /** The most time one frame can stand for, in seconds. */
@@ -69,6 +71,7 @@ export class Stage {
   private scene: Scene | null = null;
   private atlas: Atlas | null = null;
   private grid: Grid = { cols: 0, rows: 0, cellW: 0 };
+  private steps = 0;
   private dpr = 1;
   private insets: Insets = { top: 0, bottom: 0 };
   private reading: Reading | null = null;
@@ -81,7 +84,7 @@ export class Stage {
   private ghost: HTMLCanvasElement | null = null;
   private replaying: ReturnType<typeof setTimeout> | undefined;
   private readonly calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-  private readonly governor = new FrameGovernor();
+  private governor = new FrameGovernor();
   private readonly observer: ResizeObserver;
   private readonly cleanup: (() => void)[] = [];
   private fontReady = false;
@@ -218,6 +221,15 @@ export class Stage {
     this.insets = insets;
     this.updateReading();
     this.request();
+  }
+
+  /** Makes the characters finer, or coarser below 0. See `resizeCell`. */
+  setResolution(steps: number): void {
+    if (steps === this.steps) return;
+    this.steps = steps;
+    // How the device did with the old size says nothing about the new one.
+    this.governor = new FrameGovernor();
+    this.layout();
   }
 
   /** Text size and zoom of the letter, for tests. */
@@ -422,13 +434,15 @@ export class Stage {
     const height = this.container.clientHeight;
     if (width < 8 || height < 8) return;
     this.dpr = window.devicePixelRatio || 1;
-    const grid = this.software ? this.softwareGrid(width, height) : chooseGrid(width, height, this.dpr, this.governor.quality);
+    const grid = this.software ? this.softwareGrid(width, height) : chooseGrid(width, height, this.dpr, this.steps, this.governor.quality);
     const same = grid.cols === this.grid.cols && grid.rows === this.grid.rows && grid.cellW === this.grid.cellW;
     if (!same || force) {
       if (!this.atlas || this.atlas.cellW !== grid.cellW) {
         this.atlas = buildAtlas(createCanvas, this.options.font, this.options.weight ?? 700, grid.cellW);
       }
       this.grid = grid;
+      // For tests and measurements, which cannot see the grid from outside.
+      this.canvas.dataset.columns = String(grid.cols);
       this.renderer.setGrid(grid.cols, grid.rows, this.atlas);
       this.updateReading();
     }
@@ -445,7 +459,8 @@ export class Stage {
   }
 
   private softwareGrid(width: number, height: number): Grid {
-    const cellW = Math.max(3, Math.ceil(Math.max((width * this.dpr) / SOFTWARE_COLS, (height * this.dpr) / SOFTWARE_ROWS / 2)));
+    const least = Math.max((width * this.dpr) / SOFTWARE_COLS, (height * this.dpr) / SOFTWARE_ROWS / 2);
+    const cellW = Math.max(3, Math.ceil(resizeCell(least, Math.min(this.steps, SOFTWARE_FINEST))));
     return {
       cellW,
       cols: Math.max(1, Math.floor((width * this.dpr) / cellW)),

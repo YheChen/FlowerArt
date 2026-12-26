@@ -1,7 +1,17 @@
-import { getFlower } from "./catalog";
+import { getFlower, getResolution } from "./catalog";
 import { PAPER, RIBBON } from "./ids";
 import { cleanMessage, cleanName } from "./text";
-import { LIMITS, type Bouquet, type ColorId, type FlowerId, type GreenName, type PaperId, type RibbonId, type Stem } from "./types";
+import {
+  LIMITS,
+  type Bouquet,
+  type ColorId,
+  type FlowerId,
+  type GreenName,
+  type PaperId,
+  type ResolutionId,
+  type RibbonId,
+  type Stem,
+} from "./types";
 
 /** Everything the builder can do to a bouquet, and how to take it back. */
 
@@ -12,8 +22,8 @@ type Snapshot = { bouquet: Bouquet; selected: number };
 export type Draft = Snapshot & {
   /** Earlier versions, the latest one last. */
   past: Snapshot[];
-  /** The field of the last key press. Typing in one field counts as a single step. */
-  typing: TextField | null;
+  /** What the last change was made in. Typing in one field or moving the slider counts as a single step. */
+  busy: TextField | "resolution" | null;
 };
 
 export type DraftAction =
@@ -26,6 +36,7 @@ export type DraftAction =
   | { type: "paper"; paper: PaperId }
   | { type: "ribbon"; ribbon: RibbonId }
   | { type: "green"; green: GreenName; on: boolean }
+  | { type: "resolution"; resolution: ResolutionId }
   | { type: "text"; field: TextField; text: string }
   | { type: "replace"; bouquet: Bouquet }
   | { type: "undo" };
@@ -47,7 +58,7 @@ export function emptyBouquet(seed: number): Bouquet {
 }
 
 export function startDraft(bouquet: Bouquet): Draft {
-  return { bouquet, selected: bouquet.stems.length - 1, past: [], typing: null };
+  return { bouquet, selected: bouquet.stems.length - 1, past: [], busy: null };
 }
 
 /** Another flower of the same kind starts in the color that the last one got. */
@@ -60,7 +71,13 @@ function colorFor(stems: Stem[], flower: FlowerId): ColorId {
 function step(draft: Draft, change: Partial<Bouquet>, selected = draft.selected): Draft {
   const past = [...draft.past, { bouquet: draft.bouquet, selected: draft.selected }];
   if (past.length > MAX_UNDO) past.shift();
-  return { bouquet: { ...draft.bouquet, ...change }, selected, past, typing: null };
+  return { bouquet: { ...draft.bouquet, ...change }, selected, past, busy: null };
+}
+
+/** Like `step`, but further changes in the same place belong to the same step. */
+function slide(draft: Draft, change: Partial<Bouquet>, place: Draft["busy"]): Draft {
+  if (draft.busy === place) return { ...draft, bouquet: { ...draft.bouquet, ...change } };
+  return { ...step(draft, change), busy: place };
 }
 
 function changeStem(draft: Draft, stem: Stem): Draft {
@@ -122,12 +139,15 @@ export function editDraft(draft: Draft, action: DraftAction): Draft {
       return step(draft, { greens });
     }
 
+    case "resolution":
+      if (getResolution(bouquet.resolution).id === action.resolution) return draft;
+      return slide(draft, { resolution: action.resolution }, "resolution");
+
     case "text": {
       const { field } = action;
       const text = field === "message" ? cleanMessage(action.text) : cleanName(action.text);
       if (text === bouquet[field]) return draft;
-      if (draft.typing === field) return { ...draft, bouquet: { ...bouquet, [field]: text } };
-      return { ...step(draft, { [field]: text }), typing: field };
+      return slide(draft, { [field]: text }, field);
     }
 
     case "replace":
@@ -135,7 +155,7 @@ export function editDraft(draft: Draft, action: DraftAction): Draft {
 
     case "undo": {
       const last = draft.past.at(-1);
-      return last ? { ...last, past: draft.past.slice(0, -1), typing: null } : draft;
+      return last ? { ...last, past: draft.past.slice(0, -1), busy: null } : draft;
     }
   }
 }

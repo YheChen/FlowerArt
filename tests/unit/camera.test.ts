@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { RESOLUTIONS } from "@/lib/bouquet/catalog";
 import { Camera, KEY_STEP, PITCH_MAX, PITCH_MIN, angleDelta } from "@/lib/engine/camera";
 import { FrameGovernor, MIN_COLS, chooseGrid } from "@/lib/engine/grid";
 
@@ -78,6 +79,30 @@ describe("grid", () => {
     expect(chooseGrid(1440, 900, 2)).toEqual({ cols: 288, rows: 90, cellW: 10 });
     expect(chooseGrid(2560, 1440, 1).rows).toBeGreaterThan(95);
   });
+
+  test("every step toward finer characters shows on every screen", () => {
+    const phones = [[320, 568, 2], [360, 740, 2], [360, 740, 3], [390, 844, 3], [412, 915, 2.625], [430, 932, 3], [844, 390, 3]];
+    const others = [[768, 1024, 2], [1024, 768, 1], [1366, 768, 1], [1440, 900, 1], [1440, 900, 2], [1920, 1080, 1], [2560, 1440, 1], [1536, 864, 1.25]];
+    for (const [w, h, dpr] of [...phones, ...others]) {
+      let before = 0;
+      for (const { name, steps } of RESOLUTIONS) {
+        const { cols, cellW } = chooseGrid(w, h, dpr, steps);
+        expect(cols, `${name} at ${w}x${h}, ${dpr}x`).toBeGreaterThan(before);
+        expect(Number.isInteger(cellW)).toBe(true);
+        before = cols;
+      }
+    }
+    // In a low window with large pixels some steps look the same, but none of them goes backwards.
+    const low = RESOLUTIONS.map(({ steps }) => chooseGrid(640, 420, 1, steps).cellW);
+    expect(low).toEqual([8, 6, 4, 4, 3, 3]);
+  });
+
+  test("without steps nothing changes, and coarse characters stay coarse on a slow device", () => {
+    expect(chooseGrid(1440, 900, 2, 0)).toEqual(chooseGrid(1440, 900, 2));
+    const coarse = chooseGrid(390, 844, 3, -2);
+    expect(coarse.cols).toBeLessThan(MIN_COLS);
+    expect(chooseGrid(390, 844, 3, -2, 0.4)).toEqual(coarse);
+  });
 });
 
 describe("frame governor", () => {
@@ -95,8 +120,8 @@ describe("frame governor", () => {
     const governor = new FrameGovernor();
     run(governor, () => 60 * governor.quality ** 2, 600);
     expect(governor.quality).toBeLessThan(0.7);
-    expect(chooseGrid(390, 844, 3, governor.quality).cols).toBeGreaterThanOrEqual(MIN_COLS);
-    expect(chooseGrid(390, 844, 3, 0.2).cols).toBeGreaterThanOrEqual(MIN_COLS);
+    expect(chooseGrid(390, 844, 3, 0, governor.quality).cols).toBeGreaterThanOrEqual(MIN_COLS);
+    expect(chooseGrid(390, 844, 3, 0, 0.2).cols).toBeGreaterThanOrEqual(MIN_COLS);
   });
 
   test("takes the step back when it does not help", () => {

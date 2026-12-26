@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { editDraft, emptyBouquet, startDraft, type Draft, type DraftAction } from "@/lib/bouquet/draft";
-import { COLOR, FLOWER, PAPER, RIBBON } from "@/lib/bouquet/ids";
+import { COLOR, FLOWER, PAPER, RESOLUTION, RIBBON, type ResolutionId } from "@/lib/bouquet/ids";
 import { LEAST, PRESETS, surprise } from "@/lib/bouquet/presets";
 import { isBouquet, isDraft } from "@/lib/bouquet/schema";
 
@@ -73,6 +73,17 @@ describe("draft", () => {
     draft = editDraft(draft, { type: "undo" });
     expect(draft.bouquet.stems).toEqual([]);
     expect(editDraft(draft, { type: "undo" })).toBe(draft);
+  });
+
+  it("changes the resolution, with one move of the slider as a single step", () => {
+    const start = run(empty(), add(FLOWER.rose));
+    const set = (resolution: ResolutionId): DraftAction => ({ type: "resolution", resolution });
+    expect(editDraft(start, set(RESOLUTION.normal))).toBe(start);
+    const fine = run(start, set(RESOLUTION.high), set(RESOLUTION.higher), set(RESOLUTION.highest));
+    expect(fine.bouquet.resolution).toBe(RESOLUTION.highest);
+    expect(isDraft(fine.bouquet)).toBe(true);
+    expect(editDraft(fine, { type: "undo" }).bouquet).toEqual(start.bouquet);
+    expect(surprise(5, fine.bouquet).resolution).toBe(RESOLUTION.highest);
   });
 
   it("does not turn actions without an effect into undo steps", () => {

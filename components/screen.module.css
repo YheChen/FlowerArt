@@ -38,7 +38,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
-  min-height: 9rem;
+  min-height: 9.5rem;
   padding-bottom: max(24px, env(safe-area-inset-bottom));
 }
 
@@ -50,6 +50,18 @@
 
 .text {
   color: var(--dim);
+}
+
+/* Takes the place of the text. Covers the stems behind it, like the buttons do. */
+.resolution {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 320px;
+  background: var(--bg);
+  color: var(--dim);
+  pointer-events: auto;
 }
 
 .buttons {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BouquetCanvas } from "@/components/BouquetCanvas";
 import { LetterDialog } from "@/components/LetterDialog";
+import { ResolutionSlider } from "@/components/ResolutionSlider";
 import { useInsets } from "@/components/useInsets";
 import controls from "@/components/controls.module.css";
 import screen from "@/components/screen.module.css";
@@ -20,6 +21,7 @@ export function Recipient({ bouquet }: { bouquet: Bouquet }) {
   const [phase, setPhase] = useState<Phase>("closed");
   const [backSeen, setBackSeen] = useState(false);
   const [reading, setReading] = useState(false);
+  const [resolution, setResolution] = useState(bouquet.resolution);
   const { topRef, bottomRef, insets } = useInsets();
 
   const to = bouquet.to.trim();
@@ -42,6 +44,7 @@ export function Recipient({ bouquet }: { bouquet: Bouquet }) {
       <BouquetCanvas
         ref={stage}
         bouquet={bouquet}
+        resolution={resolution}
         wrapped
         insets={insets}
         className={screen.canvas}
@@ -54,6 +57,12 @@ export function Recipient({ bouquet }: { bouquet: Bouquet }) {
       <footer ref={bottomRef} className={screen.bottom}>
         {phase === "open" && !backSeen && (
           <p className={screen.text}>Drag to turn it around.{hasLetter && " There is something on the back."}</p>
+        )}
+        {phase === "open" && backSeen && (
+          <label className={screen.resolution}>
+            Resolution
+            <ResolutionSlider value={resolution} onChange={setResolution} />
+          </label>
         )}
         <div className={screen.buttons}>
           {phase === "closed" && (
