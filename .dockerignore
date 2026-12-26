@@ -5,8 +5,8 @@ next-env.d.ts
 *.tsbuildinfo
 
 # never in an image
-.env*
-/backups
+**/.env*
+/store/data
 
 # not needed for the build
 /reference

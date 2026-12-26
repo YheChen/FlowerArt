@@ -15,9 +15,6 @@ next-env.d.ts
 /test-results/
 /snapshots/
 
-# database backups
-/backups/
-
 # env files
 .env*
 !.env.example

@@ -1,5 +1,9 @@
-# Runs the app at home and opens it to the internet through a Cloudflare Tunnel.
+# Runs the whole app at home and opens it to the internet through a Cloudflare Tunnel.
 # It needs a file called .env next to it. The README goes through every step.
+
+# The store with the short links has a file of its own, because it can also run without the app.
+include:
+  - store/compose.yml
 
 services:
   app:
@@ -8,36 +12,16 @@ services:
       args:
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?is missing in .env}
     restart: unless-stopped
-    # The first command creates the tables. The flowers do not need a database, so the server starts in any case.
-    command: sh -c "node scripts/migrate.ts; exec node server.js"
     # Only this computer can reach the port. Visitors come through the tunnel.
     ports:
       - "127.0.0.1:3000:3000"
+    # The app does not wait for the store, because the flowers do not need it.
     environment:
-      DATABASE_URL: postgres://bouquets:${POSTGRES_PASSWORD:?is missing in .env}@postgres:5432/bouquets
+      STORE_URL: http://store:8787
+      STORE_SECRET: ${STORE_SECRET:?is missing in .env}
       RATE_LIMIT_SALT: ${RATE_LIMIT_SALT:?is missing in .env}
       TRUST_PROXY: cloudflare
-    depends_on:
-      postgres:
-        condition: service_healthy
     # The health check is part of the image.
-
-  postgres:
-    image: postgres:19-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: bouquets
-      POSTGRES_DB: bouquets
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?is missing in .env}
-    volumes:
-      - database:/var/lib/postgresql
-    healthcheck:
-      # Over the network, because the server already answers on its socket while it is still being set up.
-      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=bouquets", "--dbname=bouquets"]
-      interval: 30s
-      timeout: 5s
-      start_period: 60s
-      start_interval: 2s
 
   cloudflared:
     image: cloudflare/cloudflared:latest
@@ -54,6 +38,3 @@ services:
       timeout: 5s
       start_period: 30s
       start_interval: 2s
-
-volumes:
-  database:

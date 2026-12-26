@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "next dev",
@@ -17,20 +17,17 @@
     "test:e2e": "playwright test",
     "snapshot": "tsx scripts/snapshot.ts",
     "measure": "tsx scripts/measure.ts",
-    "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts"
+    "store": "node --env-file-if-exists=.env.local store/server.ts"
   },
   "dependencies": {
     "fflate": "0.8.4",
     "next": "16.5.3",
-    "postgres": "4.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@electric-sql/pglite": "0.6.4",
-    "@electric-sql/pglite-socket": "0.3.5",
     "@napi-rs/canvas": "1.2.1",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",

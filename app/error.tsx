@@ -2,7 +2,7 @@
 
 import { Notice } from "@/components/Notice";
 
-/** Shown when something breaks that nobody expected, for example when the database does not answer. */
+/** Shown when something breaks that nobody expected. */
 export default function ErrorPage({ retry }: { retry: () => void }) {
   return (
     <Notice title="Something went wrong" retry={retry}>

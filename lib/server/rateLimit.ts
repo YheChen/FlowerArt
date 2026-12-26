@@ -1,9 +1,5 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
-import type { Sql } from "postgres";
-
-/** Short links one address can make in one hour of the clock. */
-export const LIMIT = 20;
 
 /** Addresses that cannot be told apart share one budget. */
 const SHARED = "shared";
@@ -30,18 +26,6 @@ function network(ip: string): string {
 /** Names a visitor without keeping the address. Without the salt, all addresses could be tried out. */
 export function clientKey(headers: Headers, proxy: string | undefined, salt: string): string {
   return createHmac("sha256", salt).update(clientAddress(headers, proxy)).digest("hex");
-}
-
-/** Counts one more link for this key. Returns false when the hour is used up. */
-export async function takeTurn(sql: Sql, key: string): Promise<boolean> {
-  await sql`delete from rate_limits where window_start < date_trunc('hour', now(), 'UTC')`;
-  const [row] = await sql<{ count: number }[]>`
-    insert into rate_limits (key, window_start, count)
-    values (${key}, date_trunc('hour', now(), 'UTC'), 1)
-    on conflict (key, window_start) do update set count = rate_limits.count + 1
-    returning count
-  `;
-  return row.count <= LIMIT;
 }
 
 /** Seconds until the next hour starts. */

@@ -1,0 +1,23 @@
+# Keeps the short links on a computer at home, in the SQLite file data/bouquets.db.
+# It needs a file called .env next to it. The README goes through every step.
+
+name: ascii-bouquet
+
+services:
+  store:
+    build: .
+    restart: unless-stopped
+    # Only this computer can reach the port. The app comes in through a tunnel.
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      STORE_SECRET: ${STORE_SECRET:?is missing in .env}
+    # A plain folder and no volume, so sqlite3 can open the file. Fedora needs the z, because it uses SELinux.
+    volumes:
+      - ./data:/store/data:z
+    # The tunnel leads to the internet, so the program gets its folder and nothing else.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 100

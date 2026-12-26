@@ -1,31 +1,41 @@
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/bouquets/route";
 import { decode, encode } from "@/lib/bouquet/codec";
-import { loadBouquet } from "@/lib/server/bouquets";
-import { getDb } from "@/lib/server/db";
-import { createId, isId } from "@/lib/server/ids";
-import { LIMIT, clientKey, secondsLeft } from "@/lib/server/rateLimit";
-import { migrate, startDatabase } from "../harness/database";
+import { clientKey, secondsLeft } from "@/lib/server/rateLimit";
+import { getStore, isAwake, loadBouquet } from "@/lib/server/store";
+import { LIMIT } from "@/store/database";
+import { createId, isId } from "@/store/ids";
+import { SECRET, startStore } from "../harness/store";
 import { randomBouquet, testRng } from "./random-bouquet";
 
-let database: Awaited<ReturnType<typeof startDatabase>>;
+let store: Awaited<ReturnType<typeof startStore>>;
+/** A second look into the file of the running store. */
+let file: DatabaseSync;
 
 beforeAll(async () => {
-  database = await startDatabase();
+  store = await startStore();
+  file = new DatabaseSync(join(store.folder, "bouquets.db"), { timeout: 5000 });
 });
 
 afterAll(async () => {
-  await getDb()?.end();
   vi.unstubAllEnvs();
-  await database.stop();
+  file.close();
+  await store.stop();
+  rmSync(store.folder, { recursive: true });
 });
 
-beforeEach(async () => {
-  vi.stubEnv("DATABASE_URL", database.url);
+beforeEach(() => {
+  vi.stubEnv("STORE_URL", store.url);
+  vi.stubEnv("STORE_SECRET", SECRET);
   vi.stubEnv("RATE_LIMIT_SALT", "pepper");
   vi.stubEnv("TRUST_PROXY", "vercel");
-  await getDb()!`truncate bouquets, rate_limits`;
+  file.exec("delete from bouquets; delete from rate_limits");
 });
+
+const rows = (table: "bouquets" | "rate_limits") => file.prepare(`select * from ${table}`).all();
 
 function post(body: string, headers: Record<string, string> = {}): Promise<Response> {
   return POST(
@@ -47,30 +57,42 @@ describe("POST /api/bouquets", () => {
     expect(response.status).toBe(201);
     const { id } = (await response.json()) as { id: string };
     expect(isId(id)).toBe(true);
-    const stored = await loadBouquet(getDb()!, id);
+    const stored = await loadBouquet(getStore()!, id);
     expect(decode(stored!)).toEqual({ ok: true, bouquet });
-    expect(await loadBouquet(getDb()!, createId())).toBeNull();
-    expect(await loadBouquet(getDb()!, "' or 1=1 --")).toBeNull();
+    expect(await loadBouquet(getStore()!, createId())).toBeNull();
+    expect(await loadBouquet(getStore()!, "../health")).toBeNull();
   });
 
-  it("answers 503 without a database or without a salt", async () => {
+  it("answers 503 without a store, a secret or a salt", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("RATE_LIMIT_SALT", "");
     expect((await post(good(1))).status).toBe(503);
+    vi.stubEnv("RATE_LIMIT_SALT", "pepper");
+    vi.stubEnv("STORE_SECRET", "");
+    expect((await post(good(1))).status).toBe(503);
     expect(log).toHaveBeenCalledOnce();
-    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("STORE_URL", "");
     expect((await post(good(1))).status).toBe(503);
     log.mockRestore();
   });
 
-  it("answers 503 when the database is gone, and logs nothing of the letter", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubEnv("DATABASE_URL", "postgres://nobody@127.0.0.1:1/nothing");
-    expect((await post(good(1))).status).toBe(503);
-    expect(log).toHaveBeenCalledOnce();
-    expect(JSON.stringify(log.mock.calls)).not.toContain(JSON.parse(good(1)).payload);
-    await getDb()?.end();
-    log.mockRestore();
+  it("answers 503 when the store is gone or knows another secret, and logs nothing of the letter", async () => {
+    expect(await isAwake(getStore()!)).toBe(true);
+    const cases = [
+      { STORE_URL: "http://127.0.0.1:2", reason: "The store does not answer: ECONNREFUSED" },
+      { STORE_URL: "not an address", reason: "The store does not answer: Invalid URL" },
+      { STORE_SECRET: "another secret", reason: "The store answered 401" },
+    ];
+    for (const { reason, ...settings } of cases) {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.stubEnv("STORE_URL", store.url);
+      for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
+      expect(await isAwake(getStore()!)).toBe(false);
+      await expect(loadBouquet(getStore()!, createId())).rejects.toThrow(reason);
+      expect((await post(good(1))).status).toBe(503);
+      expect(log.mock.calls).toEqual([["A short link could not be stored:", reason]]);
+      log.mockRestore();
+    }
   });
 
   it("refuses everything that is no bouquet, and does not count it", async () => {
@@ -92,8 +114,8 @@ describe("POST /api/bouquets", () => {
     for (const [body, status, headers] of cases) {
       expect((await post(body, headers)).status, body.slice(0, 40)).toBe(status);
     }
-    expect(await getDb()!`select 1 from rate_limits`).toHaveLength(0);
-    expect(await getDb()!`select 1 from bouquets`).toHaveLength(0);
+    expect(rows("rate_limits")).toHaveLength(0);
+    expect(rows("bouquets")).toHaveLength(0);
   });
 
   it(`allows ${LIMIT} links an hour for each address, also when they come at once`, async () => {
@@ -106,17 +128,15 @@ describe("POST /api/bouquets", () => {
     expect(wait).toBeLessThanOrEqual(3600);
     expect((await post(good(99), { "x-forwarded-for": "203.0.113.8" })).status).toBe(201);
     expect((await post(good(99))).status).toBe(429);
-    expect(await getDb()!`select 1 from bouquets`).toHaveLength(LIMIT + 1);
+    expect(rows("bouquets")).toHaveLength(LIMIT + 1);
   });
 
-  it("never stores the address, and forgets old hours", async () => {
-    const sql = getDb()!;
-    await sql`insert into rate_limits values ('old', now() - interval '2 hours', 3)`;
+  it("never hands the address to the store", async () => {
     await post(good(1));
-    const rows = await sql`select * from rate_limits`;
-    expect(rows).toHaveLength(1);
-    expect(rows[0].key).toMatch(/^[0-9a-f]{64}$/);
-    expect(JSON.stringify(rows)).not.toContain("203.0.113.7");
+    const [visitor, ...others] = rows("rate_limits");
+    expect(others).toHaveLength(0);
+    expect(visitor.key).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify([visitor, rows("bouquets")])).not.toContain("203.0.113.7");
   });
 });
 
@@ -148,20 +168,7 @@ describe("clientKey", () => {
   });
 });
 
-describe("the rest", () => {
-  it("runs the migration again without harm", async () => {
-    await post(good(1));
-    expect(await migrate(database.url)).toBe("The tables for short links are ready.");
-    expect(await getDb()!`select 1 from bouquets`).toHaveLength(1);
-  });
-
-  it("makes ids that do not repeat", () => {
-    const seen = new Set<string>();
-    for (let i = 0; i < 5000; i++) seen.add(createId());
-    expect(seen.size).toBe(5000);
-    for (const id of seen) expect(isId(id)).toBe(true);
-  });
-
+describe("secondsLeft", () => {
   it("counts down to the next full hour", () => {
     expect(secondsLeft(Date.UTC(2026, 0, 1, 10, 0, 0))).toBe(3600);
     expect(secondsLeft(Date.UTC(2026, 0, 1, 10, 59, 59))).toBe(1);

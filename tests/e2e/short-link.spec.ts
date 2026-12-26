@@ -1,11 +1,12 @@
+import { rmSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { encode } from "../../lib/bouquet/codec";
 import { FLOWERS } from "../../lib/bouquet/catalog";
 import type { Bouquet } from "../../lib/bouquet/types";
-import { startDatabase } from "../harness/database";
 import { startServer } from "../harness/server";
+import { SECRET, startStore } from "../harness/store";
 
-/** One server with a database for the whole file. */
+/** One server with a store for the whole file. */
 test.describe.configure({ mode: "default" });
 test.use({ viewport: { width: 1100, height: 640 }, permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -24,17 +25,18 @@ const bouquet: Bouquet = {
   message: "A secret message",
 };
 
-let database: Awaited<ReturnType<typeof startDatabase>>;
+let store: Awaited<ReturnType<typeof startStore>>;
 let server: Awaited<ReturnType<typeof startServer>>;
 
 test.beforeAll(async () => {
-  database = await startDatabase();
-  server = await startServer({ DATABASE_URL: database.url, RATE_LIMIT_SALT: "pepper", TRUST_PROXY: "vercel" });
+  store = await startStore();
+  server = await startServer({ STORE_URL: store.url, STORE_SECRET: SECRET, RATE_LIMIT_SALT: "pepper", TRUST_PROXY: "vercel" });
 });
 
 test.afterAll(async () => {
   server?.stop();
-  await database?.stop();
+  await store?.stop();
+  if (store) rmSync(store.folder, { recursive: true });
 });
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -46,7 +48,7 @@ async function build(page: Page): Promise<void> {
   await page.getByLabel("Message").fill("A secret message");
 }
 
-test("without a database there is no offer to store anything", async ({ page, request }) => {
+test("without a store there is no offer to store anything", async ({ page, request }) => {
   expect(await (await request.get("/api/health")).json()).toEqual({ ok: true, shortLinks: false });
   expect((await request.post("/api/bouquets", { data: { payload: encode(bouquet) } })).status()).toBe(503);
   expect((await request.get("/s/0123456789")).status()).toBe(404);
@@ -122,19 +124,33 @@ test("after twenty short links the long link stays", async ({ page, request }) =
   await expect(page.getByLabel("Link to the bouquet")).toHaveValue(/\/b#/);
 });
 
-test("a database that is down does not stop anybody", async ({ page }) => {
-  const broken = await startServer({ DATABASE_URL: "postgres://nobody@127.0.0.1:1/none", RATE_LIMIT_SALT: "pepper", TRUST_PROXY: "none" });
-  try {
-    const answer = await page.goto(`${broken.url}/s/0123456789`);
-    expect(answer?.status()).toBe(500);
-    await expect(page.getByRole("heading")).toHaveText("Something went wrong");
-    await expect(button(page, "Try again")).toBeVisible();
-    await page.getByRole("link", { name: "Make a bouquet" }).click();
-    await page.getByRole("button", { name: /^Add rose/ }).click();
-    await button(page, "Make a short link").click();
-    await expect(page.getByText("The short link could not be made. The long link works just as well.")).toBeVisible();
-    await expect(page.getByLabel("Link to the bouquet")).toHaveValue(/\/b#/);
-  } finally {
-    broken.stop();
-  }
+test("a store that is switched off does not stop anybody, and everything works again when it is back", async ({ page }) => {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": "203.0.113.3" });
+  await build(page);
+  const field = page.getByLabel("Link to the bouquet");
+  await button(page, "Make a short link").click();
+  await expect(field).toHaveValue(/\/s\//);
+  const link = await field.inputValue();
+  await page.getByRole("button", { name: /^Add rose/ }).click();
+
+  await store.stop();
+  await button(page, "Make a short link").click();
+  await expect(page.getByText("The short link could not be made. The long link works just as well.")).toBeVisible();
+  await expect(field).toHaveValue(/\/b#/);
+  // Whoever comes now is not even asked.
+  const asked = page.waitForResponse("**/api/health");
+  await page.reload();
+  expect(await (await asked).json()).toEqual({ ok: true, shortLinks: false });
+  await expect(page.getByText("Nothing is stored on a server.")).toBeVisible();
+  await expect(button(page, "Make a short link")).toHaveCount(0);
+
+  const answer = await page.goto(link);
+  expect(answer?.status()).toBe(500);
+  await expect(page.getByRole("heading")).toHaveText("This bouquet is out of reach");
+  await button(page, "Try again").click();
+  await expect(page.getByRole("heading")).toHaveText("This bouquet is out of reach");
+  store = await startStore(store.folder, Number(new URL(store.url).port));
+  await button(page, "Try again").click();
+  await expect(page.getByRole("img")).toHaveAttribute("aria-label", "A closed parcel");
+  await expect(button(page, "Tap to unwrap")).toBeVisible();
 });

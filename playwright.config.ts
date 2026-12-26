@@ -19,8 +19,8 @@ export default defineConfig({
   ],
   webServer: {
     command: `npm run build && npx next start -p ${port}`,
-    // The app has to work without a database. short-link.spec.ts starts a server that has one.
-    env: { DATABASE_URL: "" },
+    // The app has to work without a store. short-link.spec.ts starts a server that has one.
+    env: { STORE_URL: "" },
     url: `${baseURL}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

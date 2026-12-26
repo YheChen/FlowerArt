@@ -2,7 +2,7 @@
 
 # never leaves this computer
 .env*
-/backups
+/store/data
 
 # not needed for the build
 /docs

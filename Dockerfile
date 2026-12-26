@@ -17,9 +17,6 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
-# The migration needs the driver by itself. In the server it is already built in.
-COPY --from=build /app/node_modules/postgres ./node_modules/postgres
-COPY --from=build /app/scripts/migrate.ts ./scripts/migrate.ts
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s \

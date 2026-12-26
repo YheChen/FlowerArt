@@ -9,14 +9,15 @@ The flowers are real 3D shapes, drawn as characters in the browser. There are 12
 - [Run it on your computer](#run-it-on-your-computer)
 - [Settings](#settings)
 - [Put it online with Vercel](#put-it-online-with-vercel)
-- [Run it at home on a ThinkPad](#run-it-at-home-on-a-thinkpad)
+- [Short links](#short-links)
+- [Run everything at home](#run-everything-at-home)
 - [Add a flower](#add-a-flower)
 - [How it works](#how-it-works)
 - [Frame times](#frame-times)
 
 ## Run it on your computer
 
-You need Node.js 22.13 or newer. Version 26, the current LTS release, is the best choice.
+You need Node.js 22.18 or newer. Version 26, the current LTS release, is the best choice.
 
 ```bash
 npm install
@@ -34,6 +35,7 @@ Open http://localhost:3000. There is nothing to set up.
 | `npm run test:e2e` | Runs the browser tests. They need `npx playwright install chromium` once |
 | `npm run snapshot` | Draws every flower, parcel and letter into `snapshots/` |
 | `npm run measure` | Measures the [frame times](#frame-times) of the finished app |
+| `npm run store` | Starts the store for [short links](#short-links) |
 
 To try it on a phone in the same Wi-Fi, run `npm run build` and `npm start`, then open `http://` followed by the address of your computer and `:3000`. `npm run dev` only answers this computer.
 
@@ -42,17 +44,10 @@ To try it on a phone in the same Wi-Fi, run `npm run build` and `npm start`, the
 | Variable | Needed | Purpose |
 |---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | Online, except on Vercel | The public address, for example `https://flowers.example.com`. Messengers use it to load the preview image. It becomes part of the pages, so build the app again after changing it |
-| `DATABASE_URL` | No | A Postgres database. It turns on short links |
-| `RATE_LIMIT_SALT` | With a database | A long random text, for example from `openssl rand -hex 32`. The address of a visitor is only stored as a hash with this salt |
-| `TRUST_PROXY` | With a database | Which proxy tells the address of a visitor: `vercel`, `cloudflare` or `none` |
-
-Without a database there are only long links. Their letter is in the part after the `#`, which browsers never send to a server. A short link stores the bouquet and the letter in the database, and the builder says so. One visitor can make 20 short links per hour.
-
-To try short links on your own computer, copy `.env.example` to `.env.local`, fill in the last three lines and create the tables:
-
-```bash
-npm run db:migrate
-```
+| `STORE_URL` | No | The address of the store. It turns on [short links](#short-links) |
+| `STORE_SECRET` | With a store | The password between the app and the store, for example from `openssl rand -hex 32` |
+| `RATE_LIMIT_SALT` | With a store | Another long random text. The store only gets the address of a visitor as a hash with this salt |
+| `TRUST_PROXY` | With a store | Which proxy tells the address of a visitor: `vercel`, `cloudflare` or `none` |
 
 ## Put it online with Vercel
 
@@ -62,25 +57,78 @@ Run this in the project folder. The first time, it asks you to log in and create
 npx vercel --prod
 ```
 
-That is all. The build settings are right as they are, no variables are needed, and everything except short links works now. Run the same command again after every change. `.vercelignore` keeps backups and other private files out of the upload.
+That is all. The build settings are right as they are, no variables are needed, and everything except short links works now. Run the same command again after every change. `.vercelignore` keeps the letters and other private files out of the upload.
 
 Or push this repository to GitHub and import it at https://vercel.com/new. Then Vercel deploys every push by itself.
 
-To add short links:
+## Short links
 
-1. Open **Storage** in the project, create a **Neon** database and connect it to the project. This sets `DATABASE_URL`. The extras that Neon offers, Auth and Realtime, are not needed.
-2. Add `RATE_LIMIT_SALT` and set `TRUST_PROXY` to `vercel`.
-3. Copy the connection string from the Neon console and create the tables from your computer:
+Long links need nothing. Their letter is in the part after the `#`, which browsers never send to a server. A short link ends in `/s/` and ten characters. It stores the bouquet and the letter in a SQLite file, and the builder says so. One visitor can make 20 short links per hour.
+
+The file belongs to the store, a small program in `store/` that needs nothing but Node.js. The app asks it over HTTP and brings a secret, so the file can be on another computer than the app.
+
+To try it on your own computer, copy `.env.example` to `.env.local`, fill in the last four lines and run `npm run store` next to `npm run dev`.
+
+### Keep them on a laptop at home
+
+This is for an app on Vercel and a laptop with [Docker](https://docs.docker.com/engine/install/) and [Tailscale](https://tailscale.com) that you reach with `ssh t14`. Vercel cannot open a file on your laptop, so Tailscale Funnel gives the store an address on the internet. No port of your router has to be opened, and the store turns away everybody who does not bring the secret.
+
+1. Copy the store to the laptop, give it a secret and start it:
 
    ```bash
-   DATABASE_URL='postgres://...' npm run db:migrate
+   rsync -a --exclude .env --exclude 'data/*' store/ t14:ascii-bouquet/
+   ssh t14 'cd ascii-bouquet && umask 077 && echo "STORE_SECRET=$(openssl rand -hex 32)" > .env'
+   ssh t14 'cd ascii-bouquet && docker compose up -d --build --wait'
    ```
 
-4. Deploy again. `/api/health` should now answer `{"ok":true,"shortLinks":true}`.
+2. Open it to the internet. The first time, this prints a link where you allow Funnel for your network. After that it prints the address:
 
-## Run it at home on a ThinkPad
+   ```bash
+   ssh -t t14 'sudo tailscale funnel --bg --https=8443 8787'
+   ```
 
-This runs the app, its database and a Cloudflare Tunnel in Docker. The tunnel connects from the inside, so no port of your router has to be opened. It was written for a ThinkPad T14 with Ubuntu or Debian, and any computer with Docker works.
+3. Tell the app on Vercel about it, with your own address in the first line, and deploy again:
+
+   ```bash
+   npx vercel env add STORE_URL --environment production --type config --value https://t14.example.ts.net:8443
+   npx vercel env add TRUST_PROXY --environment production --type config --value vercel
+   ssh t14 'cut -d= -f2 ascii-bouquet/.env' | tr -d '\n' | npx vercel env add STORE_SECRET --environment production --type secret
+   openssl rand -hex 32 | tr -d '\n' | npx vercel env add RATE_LIMIT_SALT --environment production --type secret
+   npx vercel --prod
+   ```
+
+   `/api/health` should now answer `{"ok":true,"shortLinks":true}`.
+
+4. Open the laptop in the [list of machines](https://login.tailscale.com/admin/machines) and choose **Disable key expiry**. Otherwise Tailscale logs it out after some months, and the short links go with it.
+
+**Short links only open while the laptop is on.** When it is off, the builder only offers long links, and a short link says that the bouquet is out of reach. Nothing is lost. [Keep the laptop awake](#5-keep-the-laptop-awake) says how it stays on with the lid closed.
+
+After a change in `store/`, run the first and the last command of step 1 again. To close the way from the internet:
+
+```bash
+ssh -t t14 'sudo tailscale funnel --https=8443 off'
+```
+
+### The file and its copies
+
+Everything is in `data/bouquets.db`, in the folder of the store. This shows how many letters there are:
+
+```bash
+sqlite3 data/bouquets.db 'select count(*) from bouquets'
+```
+
+Once a day, the store copies the file to `data/backups/`. It keeps the last 14 copies. The letters are in there too. Copy one to another computer now and then, because a broken disk takes all of them with it. To go back to a copy, run this in the folder of the store:
+
+```bash
+docker compose down
+rm -f data/bouquets.db-wal data/bouquets.db-shm
+cp data/backups/bouquets-2026-12-24.db data/bouquets.db
+docker compose up -d --wait
+```
+
+## Run everything at home
+
+This runs the app, the store and a Cloudflare Tunnel in Docker, without Vercel. The tunnel connects from the inside, so no port of your router has to be opened. It was written for a ThinkPad T14, and any computer with Docker works.
 
 You need a domain on Cloudflare and [Docker Engine](https://docs.docker.com/engine/install/) on the laptop.
 
@@ -96,13 +144,11 @@ In the folder of this repository, with your own address and token:
 cat > .env <<END
 NEXT_PUBLIC_SITE_URL=https://flowers.example.com
 TUNNEL_TOKEN=eyJ...
-POSTGRES_PASSWORD=$(openssl rand -hex 24)
+STORE_SECRET=$(openssl rand -hex 32)
 RATE_LIMIT_SALT=$(openssl rand -hex 32)
 END
 chmod 600 .env
 ```
-
-Keep this file. The database remembers the password from its first start.
 
 ### 3. Start everything
 
@@ -110,7 +156,7 @@ Keep this file. The database remembers the password from its first start.
 docker compose up -d --build --wait
 ```
 
-The command returns as soon as the app, the database and the tunnel are healthy. If it complains, `docker compose logs` says why.
+The command returns as soon as the app, the store and the tunnel are healthy. If it complains, `docker compose logs` says why.
 
 ### 4. Connect the address
 
@@ -138,23 +184,7 @@ Restart the laptop once, close the lid and open your address on a phone to see t
 
 **Links stop working while the laptop is off, asleep or offline.** This is also true for long links, because the page that opens them comes from the laptop. Nothing is lost. They work again as soon as it is back.
 
-### 6. Back up the short links
-
-```bash
-scripts/backup.sh
-```
-
-This saves the database to `backups/` and deletes backups that are older than 14 days. To run it every night, open the timetable with `crontab -e` and add this line with the path of your folder. Your user has to be in the `docker` group for that.
-
-```
-15 3 * * * /home/you/ascii-bouquet/scripts/backup.sh >> /home/you/ascii-bouquet/backups/backup.log 2>&1
-```
-
-The backups contain the letters. Copy them to another computer now and then, because a broken disk takes the backups with it. To restore one:
-
-```bash
-gunzip -c backups/bouquets-2026-12-24.sql.gz | docker compose exec -T postgres psql --quiet --username=bouquets
-```
+The short links are in `store/data/`, together with [a copy for each of the last days](#the-file-and-its-copies). To go back to a copy, run the commands from there in this folder, with `store/data/` instead of `data/`.
 
 ### Update
 
@@ -241,8 +271,9 @@ Every petal is a small grid of triangles, bent along a curve. The graphics card 
 | `components/` | The builder, the gift and everything they are made of |
 | `lib/bouquet/` | What a bouquet is: names, colors, limits and the format of the link |
 | `lib/engine/` | The shapes and the drawing, without React. `stage.ts` puts it together |
-| `lib/server/` | Short links: database, ids and the limit per hour |
-| `scripts/` | Pictures, measurements, the migration and the backup |
+| `lib/server/` | Short links: asks the store and tells visitors apart |
+| `store/` | The store: a program of its own that keeps short links in a SQLite file |
+| `scripts/` | Pictures and measurements |
 
 [DECISIONS.md](DECISIONS.md) says why things are the way they are, and [PLAN.md](PLAN.md) is what they were built from.
 
