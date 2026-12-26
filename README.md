@@ -92,7 +92,8 @@ This is for an app on Vercel and a laptop with [Docker](https://docs.docker.com/
    ```bash
    npx vercel env add STORE_URL --environment production --type config --value https://t14.example.ts.net:8443
    npx vercel env add TRUST_PROXY --environment production --type config --value vercel
-   ssh t14 'cut -d= -f2 ascii-bouquet/.env' | tr -d '\n' | npx vercel env add STORE_SECRET --environment production --type secret
+   secret=$(ssh t14 'cut -d= -f2 ascii-bouquet/.env')
+   printf %s "$secret" | npx vercel env add STORE_SECRET --environment production --type secret
    openssl rand -hex 32 | tr -d '\n' | npx vercel env add RATE_LIMIT_SALT --environment production --type secret
    npx vercel --prod
    ```
