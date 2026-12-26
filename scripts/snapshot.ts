@@ -25,7 +25,7 @@ import { frame, Mesh } from "@/lib/engine/mesh";
 import { createRng } from "@/lib/engine/rng";
 import { getSpecies, SPECIES } from "@/lib/engine/species";
 import { createPen, drawPortrait, drawScene, type Image, type Kit } from "@/lib/engine/still";
-import { Unwrap, fitBetween } from "@/lib/engine/unwrap";
+import { Unwrap } from "@/lib/engine/unwrap";
 import type { View } from "@/lib/engine/view";
 import { LONG_MESSAGE } from "../tests/long-message";
 
@@ -150,6 +150,7 @@ function screen(bouquet: Bouquet, width: number, height: number, dpr: number, ya
 function during(bouquet: Bouquet, picture: Picture, seconds: number, yaw = 0): Image {
   const scene = composeScene(bouquet);
   const parcel = new Unwrap(bouquet, scene.mesh.positions);
+  while (parcel.prepare() >= 0);
   if (seconds >= 0) parcel.start();
   parcel.step(Math.max(0, seconds));
   const { open, petals, letter, ...turn } = parcel.moment;
@@ -159,7 +160,7 @@ function during(bouquet: Bouquet, picture: Picture, seconds: number, yaw = 0): I
     pitch: 0.22,
     roll: turn.roll,
     letter,
-    fit: fitBetween(parcel.fit, scene.fit, open),
+    fit: parcel.fitAt(open, scene.fit),
   });
   const { cols, rows, cellW } = picture;
   const card = scene.card && letter > 0 ? viewCard(scene.card, at, cols, rows, cellW, null, letter) : null;
@@ -242,12 +243,45 @@ const sheets: Record<string, () => void> = {
     }
     save("unwrap", sheet(images, 3));
   },
+  /** The closed parcel from four sides, then with one stem and with four. */
+  parcel() {
+    const picture = pictureFor(720, 760, 1);
+    const images: Image[] = [];
+    for (const yaw of [0, 0.8, Math.PI / 2, Math.PI]) images.push(during(letterTo("", "", ""), picture, -1, yaw));
+    for (const count of [1, 4]) images.push(during(letterTo("", "", "", first(SAMPLE, count)), picture, -1));
+    save("parcel", sheet(images, 3));
+  },
   /** The unwrap as it plays. */
   story() {
     const bouquet = letterTo("Amy", "Leo", LONG_MESSAGE);
     const images: Image[] = [];
-    for (const seconds of [0.9, 1.3, 1.7, 2.1, 2.5, 2.9, 3.2, 3.5, 3.8]) images.push(during(bouquet, pictureFor(1000, 760, 1), seconds));
-    save("story", sheet(images, 3));
+    for (const seconds of [0.5, 0.8, 1, 1.2, 1.4, 1.6, 1.8, 2, 2.3, 2.7, 3.2, 3.8]) images.push(during(bouquet, pictureFor(760, 760, 1), seconds));
+    save("story", sheet(images, 4));
+  },
+  /** Every paper, closed and while it folds back, with more and more flowers. */
+  papers() {
+    const picture = pictureFor(600, 620, 1);
+    const images: Image[] = [];
+    const ribbons = Object.values(RIBBON);
+    for (const seconds of [-1, 1.5]) {
+      Object.values(PAPER).forEach((paper, i) => {
+        const flowers = { ...first(SAMPLE, [1, 3, 5, 9, 15][i]), paper, ribbon: ribbons[i] };
+        images.push(during(letterTo("", "", "", flowers), picture, seconds));
+      });
+    }
+    save("papers", sheet(images, 5));
+  },
+  /** The unwrap from the side and from the back, then with a single stem in another paper. */
+  opening() {
+    const picture = pictureFor(600, 620, 1);
+    const full = letterTo("", "", "");
+    const slim = letterTo("", "", "", { ...first(SAMPLE, 1), paper: PAPER.sage, ribbon: RIBBON.gold });
+    const moments = [0.4, 1.1, 1.5, 1.9, 2.4];
+    const images: Image[] = [];
+    for (const seconds of moments) images.push(during(full, picture, seconds, Math.PI / 2));
+    for (const seconds of moments) images.push(during(full, picture, seconds, Math.PI));
+    for (const seconds of moments) images.push(during(slim, picture, seconds));
+    save("opening", sheet(images, 5));
   },
   letter() {
     const long = letterTo("Amy", "Leo", LONG_MESSAGE);

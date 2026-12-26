@@ -5,31 +5,47 @@ import { ball } from "./petal";
 
 export type Tones = { deep: Rgb; light: Rgb };
 
-export const SECTIONS = 12;
+const SECTIONS = 12;
 const FOOT = BIND[1];
-/** Height of the closed parcel without the tuft on top. */
-const CLOSED_TOP = 1.5;
+/** Height of the top edge of the closed parcel. */
+const TOP = 1.4;
+/** From here to its end the paper is folded over. Both layers have a row of points exactly there. */
+const FOLD = 5 / 6;
+/** How far the folded part hangs down in front. */
+const FLAP = 0.27;
 
-/** Radius of the closed parcel at `u` from 0 at the ribbon to 1 at the end of the paper. */
-function closedRadius(u: number): number {
-  if (u < 0.46) return 0.17 + 1.2 * Math.sin((u / 0.46) * (Math.PI / 2));
-  if (u < 0.9) return 0.02 + 1.35 * Math.pow(Math.cos(((u - 0.46) / 0.44) * (Math.PI / 2)), 0.72);
-  // Above the neck the paper opens again into a small tuft.
-  return 0.02 + 0.26 * Math.pow((u - 0.9) / 0.1, 0.8);
+/**
+ * The closed parcel is wrapped the way florists do it for the way home: a cone of paper that is
+ * tied at the ribbon and gets wider up to its top edge, where it is pressed flat and folded over
+ * to the front. `s` runs from 0 at the ribbon to 1 at the top edge.
+ */
+function halfWidth(s: number): number {
+  return 0.17 + 1.12 * Math.pow(s, 0.92);
 }
 
-function closedHeight(u: number): number {
-  if (u < 0.9) return FOOT + (CLOSED_TOP - FOOT) * Math.pow(u / 0.9, 1.04);
-  return CLOSED_TOP + 0.24 * ((u - 0.9) / 0.1);
+function halfDepth(s: number): number {
+  return 0.17 * (1 - s) + 1.9 * s * Math.pow(1 - s, 0.62) + 0.045 * s;
 }
 
-/** The first section starts to peel at this openness, each one takes this long, and the last one starts this much later. */
-const PEEL = { from: 0.1, takes: 0.3, spread: 0.36 };
+/** The cone is round at the ribbon. Further up its sides become creases. */
+function roundness(across: number, s: number): number {
+  return Math.pow(across, 1 + s);
+}
 
-/** How far section `g` has opened. The sections go one after another, not around the circle. */
-export function sectionOpen(g: number, open: number): number {
-  const turn = ((g * 5) % SECTIONS) / (SECTIONS - 1);
-  return smoothstep((open - PEEL.from - PEEL.spread * turn) / PEEL.takes);
+/** The fold comes loose and the flat top springs open to a round mouth. */
+const RELEASE = { from: 0.04, to: 0.28 };
+/** Then the paper folds back. It starts in front, takes this long at every place, and the back starts this much later. */
+const BACK = { from: 0.18, takes: 0.32, later: 0.22 };
+/** Where the paper gives way first, a little beside the middle of the front, as if a hand had pulled there. */
+const FIRST = Math.PI / 2 + 0.3;
+
+/**
+ * How far the paper has folded back at an angle around the bouquet. It only depends on the angle
+ * and not on the section, so the sheet stays in one piece while it opens.
+ */
+export function paperOpen(angle: number, open: number): number {
+  const away = 0.5 - 0.5 * Math.cos(angle - FIRST);
+  return smoothstep((open - BACK.from - BACK.later * away) / BACK.takes);
 }
 
 /**
@@ -37,28 +53,29 @@ export function sectionOpen(g: number, open: number): number {
  * Working on the finished points means no flower, however tall, can poke through.
  */
 export function confine(open: number, width: number): ((x: number, y: number, z: number) => Vec3) | null {
-  const hold = 1 - ramp(open, 0.25, 0.86);
+  const hold = 1 - ramp(open, 0.28, 0.88);
   if (hold <= 0) return null;
   // Room inside the parcel at each height.
   const steps = 64;
-  const room = new Float64Array(steps + 1);
+  const wide = new Float64Array(steps + 1);
+  const deep = new Float64Array(steps + 1);
   for (let i = 0; i <= steps; i++) {
-    const u = (i / steps) * 0.9;
-    room[i] = closedRadius(u) * 0.8 * width;
+    wide[i] = halfWidth(i / steps) * 0.8 * width;
+    deep[i] = halfDepth(i / steps) * 0.8 * width;
   }
-  const ceiling = 1.08;
+  const ceiling = 0.98;
   const soft = 0.45;
   return (x, y, z) => {
-    let ty = y;
-    if (y > ceiling - soft) ty = ceiling - soft + soft * Math.tanh((y - ceiling + soft) / soft);
     if (y <= FOOT) return [x, y, z];
-    const level = clamp01(Math.pow((ty - FOOT) / (CLOSED_TOP - FOOT), 1 / 1.04)) * steps;
-    const k = Math.min(steps - 1, Math.floor(level));
-    const limit = lerp(room[k], room[k + 1], level - k);
-    const r = Math.hypot(x, z);
-    const tr = limit * Math.tanh(r / limit);
-    const squeeze = r > 1e-6 ? lerp(1, tr / r, hold) : 1;
-    return [x * squeeze, lerp(y, ty, hold), z * squeeze];
+    const ty = y > ceiling - soft ? ceiling - soft + soft * Math.tanh((y - ceiling + soft) / soft) : y;
+    const s = clamp01((ty - FOOT) / (TOP - FOOT));
+    const k = Math.min(steps - 1, Math.floor(s * steps));
+    const limitX = lerp(wide[k], wide[k + 1], s * steps - k);
+    const tx = limitX * Math.tanh(x / limitX);
+    const across = Math.sqrt(1 - Math.pow((tx * 0.8) / limitX, 2));
+    const limitZ = lerp(deep[k], deep[k + 1], s * steps - k) * roundness(across, s);
+    const tz = limitZ * Math.tanh(z / limitZ);
+    return [lerp(x, tx, hold), lerp(y, ty, hold), lerp(z, tz, hold)];
   };
 }
 
@@ -72,12 +89,14 @@ const OVERLAP = 1.24;
  */
 export function addWrapper(mesh: Mesh, open: number, width: number, paper: Tones, seedTurn: number): void {
   const half = (Math.PI / SECTIONS) * OVERLAP;
+  const release = ramp(open, RELEASE.from, RELEASE.to);
+  // The lining ends just below the fold. Once the fold is loose it comes up to the edge of the paper.
+  const reach = lerp(0.94 * FOLD, 0.97, ramp(open, 0.25, 0.375));
   const lining: Tones = { deep: mix(paper.deep, [1, 1, 1], 0.2), light: mix(paper.light, [1, 1, 1], 0.6) };
   for (let layer = 0; layer < 2; layer++) {
     const inner = layer === 1;
     const tones = inner ? lining : paper;
     for (let g = 0; g < SECTIONS; g++) {
-      const k = sectionOpen(g, open);
       // The lining sits half a section further, so its tips show between those of the paper.
       const middle = ((g + (inner ? 1 : 0.5)) * Math.PI * 2) / SECTIONS;
       // Uneven tips look folded by hand.
@@ -89,6 +108,8 @@ export function addWrapper(mesh: Mesh, open: number, width: number, paper: Tones
       };
       const point = (u: number, v: number): Vec3 => {
         const a = middle + v * half;
+        const cos = Math.cos(a);
+        const sin = Math.sin(a);
         const fold = ridge(v) - 0.5;
         const point = 1 - Math.abs(v);
         const lap = 0.022 * v * Math.min(1, u * 4) - (inner ? 0.05 * Math.min(1, u * 4) : 0);
@@ -97,16 +118,38 @@ export function addWrapper(mesh: Mesh, open: number, width: number, paper: Tones
         const rOpen = 0.17 + 0.98 * Math.pow(u, 0.88) + flare + 0.17 * Math.pow(u, 0.8) * fold + lap;
         const yOpen = FOOT + (inner ? 1.14 : 1.06) * u + tip * u * u * u * point * (inner ? 1 : 1.3);
 
-        const full = closedRadius(u);
-        const gather = 0.12 + 0.34 * ramp(u, 0.62, 0.88) * (1 - ramp(u, 0.92, 1));
-        const rClosed = Math.max(0.004, full * (1 + gather * fold) + lap * Math.min(1, full * 5));
-        const yClosed = closedHeight(u) + (u > 0.9 ? (u - 0.9) * 0.9 * point : 0) - (inner ? 0.03 * u : 0);
+        // Pressed flat and folded over. The lining lies on the inside of the paper the whole time.
+        const at = inner ? u * reach : u;
+        const folded = clamp01((at - FOLD) / (1 - FOLD));
+        const down = folded * (FLAP - 0.3 * tip * (1 - point));
+        const yClosed = folded > 0 ? TOP - down : FOOT + ((TOP - FOOT) * at) / FOLD;
+        const s = clamp01((yClosed - FOOT) / (TOP - FOOT));
+        const w = halfWidth(folded > 0 ? 1 : s);
+        const d = halfDepth(s) * roundness(Math.abs(sin), s);
+        // The folded part of the back lies on top of everything in front.
+        const side = folded > 0 ? 1 : Math.sign(sin);
+        const lift = folded > 0 ? 0.035 + (sin < 0 ? 0.03 : 0) : 0;
+        const crease = (0.17 * Math.pow(1 - s, 1.5) * Math.min(1, s * 6) + 0.03) * fold + lap;
+        const nx = cos * halfDepth(s);
+        const nz = Math.abs(sin) * w;
+        const n = Math.hypot(nx, nz) || 1;
+        const xClosed = w * cos + (crease * nx) / n;
+        // Front and back meet at the sides without a gap, so the creases end there.
+        const zClosed = side * (d + ((crease * nz) / n) * Math.min(1, d / 0.05)) + lift;
 
-        // Halfway the section swings outward before it settles.
-        const swing = Math.sin(k * Math.PI) * 0.55 * u * u;
-        const r = lerp(rClosed, rOpen, k) * lerp(1, width, Math.min(1, u * 3)) + swing;
-        const y = lerp(yClosed, yOpen, k);
-        return [r * Math.cos(a), y, r * Math.sin(a)];
+        // A tall cone with an open mouth, right after the fold has come loose.
+        const rTall = 0.17 + 0.96 * Math.pow(at, 0.9) + 0.13 * Math.pow(at, 0.8) * fold + lap;
+        const yTall = FOOT + (TOP - FOOT) * at;
+
+        // On its way down the edge curls outward before it settles. The lining follows the paper.
+        const k = paperOpen(a, inner ? open - 0.03 : open);
+        const curl = Math.sin(k * Math.PI);
+        const swing = 0.4 * curl * u * u * u;
+        const slim = lerp(1, width, Math.min(1, u * 3));
+        const x = (lerp(lerp(xClosed, rTall * cos, release), rOpen * cos, k) + swing * cos) * slim;
+        const y = lerp(lerp(yClosed, yTall, release), yOpen, k) - 0.22 * curl * Math.pow(u, 5);
+        const z = (lerp(lerp(zClosed, rTall * sin, release), rOpen * sin, k) + swing * sin) * slim;
+        return [x, y, z];
       };
       const color = (u: number, v: number): Rgb => {
         // The sheet on top throws a shadow on the one below, and its own edge catches light.

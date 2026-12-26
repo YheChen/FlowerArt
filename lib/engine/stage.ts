@@ -9,7 +9,7 @@ import { attachInput } from "./input";
 import { drawLetter, type LetterBitmap } from "./letter";
 import { CanvasRenderer, type Renderer } from "./renderer";
 import { readingOf, viewScene, type Picture, type Scene } from "./scene";
-import { KEYFRAMES, Unwrap, fitBetween, type Moment, type Phase } from "./unwrap";
+import { KEYFRAMES, Unwrap, type Moment, type Phase } from "./unwrap";
 import { SUB_X, type View } from "./view";
 
 export type StageOptions = {
@@ -468,7 +468,7 @@ export class Stage {
       pitch: this.camera.pitch,
       roll,
       letter,
-      fit: this.parcel ? fitBetween(this.parcel.fit, scene.fit, open) : scene.fit,
+      fit: this.parcel ? this.parcel.fitAt(open, scene.fit) : scene.fit,
     });
   }
 

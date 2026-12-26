@@ -43,7 +43,11 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 
 ## Unwrap
 
-- **One openness value drives the whole parcel.** `openAt` in `lib/engine/unwrap.ts` maps seconds to openness along the table in the plan. Each paper section has its own short window inside it, so they peel one after another.
+- **The parcel is a cone of paper,** the way florists wrap flowers for the way home: tied at the ribbon, wider toward the top, pressed flat there and folded over. The first version closed around the flowers like a ball and looked like an onion.
+- **The paper opens in one piece.** The fold comes loose, the flat top springs open to a round mouth, and then the edge folds back, first in front and last at the back. Sections that peel one after another, as in the plan, are what made it look like the skins of an onion. How far the paper has folded back only depends on the angle around the bouquet, see `paperOpen` in `lib/engine/wrapper.ts`.
+- **The lining comes up to the edge of the paper only when the mouth is open.** Between two keyframes, every point moves in a nearly straight line. A lining that moved while the fold came loose cut right through the paper on its way.
+- **One openness value drives the whole parcel.** `openAt` in `lib/engine/unwrap.ts` maps seconds to openness along the table in the plan.
+- **The picture zooms along with the paper.** The closed parcel is taller than most bouquets, and the paper swings out further than it ends up. `fitAt` keeps all of it in the picture at every moment.
 - **The flowers are held back a little longer than the paper,** so they bloom into an open wrapper instead of pushing through it.
 - **Loose petals skip glyph matching.** They are written straight into the grid of cells after pass 3, with a depth check, so each one really is a single glyph. They come off the flowers of this bouquet, in their colors.
 - **The letter grows out from behind the ribbon** near the end. It has its own view matrix, so the closed parcel can be turned without giving it away.

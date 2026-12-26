@@ -1,5 +1,15 @@
 import type { MeshData } from "../mesh";
 
+/**
+ * How much of each of four neighboring keyframes to take, `t` of the way from the second to the
+ * third. Catmull-Rom weights: straight blending would make the paper jerk at every keyframe.
+ */
+export function blendWeights(t: number): [number, number, number, number] {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return [-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1, -1.5 * t3 + 2 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2];
+}
+
 /** One mesh on the GPU, with one or more keyframes of vertex positions. */
 export class MeshBuffers {
   private readonly vao: WebGLVertexArrayObject;
@@ -73,16 +83,7 @@ export class MeshBuffers {
         gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 0, slots[i] * this.frameBytes);
       }
     }
-    // Catmull-Rom weights: straight blending would make the paper jerk at every keyframe.
-    const t2 = t * t;
-    const t3 = t2 * t;
-    gl.uniform4f(
-      blend,
-      -0.5 * t3 + t2 - 0.5 * t,
-      1.5 * t3 - 2.5 * t2 + 1,
-      -1.5 * t3 + 2 * t2 + 0.5 * t,
-      0.5 * t3 - 0.5 * t2,
-    );
+    gl.uniform4f(blend, ...blendWeights(t));
     gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_INT, 0);
     gl.bindVertexArray(null);
   }

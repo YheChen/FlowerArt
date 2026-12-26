@@ -1,7 +1,7 @@
 import { buildBouquet, type Arrangement } from "./bouquet";
 import { loosePetals, type LoosePetal } from "./drift";
 import { clamp01, lerp, ramp } from "./math";
-import { fitMesh, type Fit } from "./view";
+import { PIVOT_Y, fitMesh, type Fit } from "./view";
 
 /** Position sets from the closed parcel to the open bouquet. The renderer blends neighbors. */
 export const KEYFRAMES = 9;
@@ -18,7 +18,7 @@ export const TIMELINE = {
   turn: { from: 3.4, to: 5 },
 } as const;
 
-/** Points of [seconds, openness, slope]. By 0.6 s the bow is loose, by 2.4 s the paper has peeled open. */
+/** Points of [seconds, openness, slope]. By 0.6 s the bow is loose, by 2.4 s the paper has folded back. */
 const PACE = [
   [0, 0, 0],
   [0.6, 0.15, 0.27],
@@ -76,8 +76,10 @@ export class Unwrap {
   /** Keyframes that are ready, by slot. */
   readonly frames: Float32Array[];
   readonly petals: LoosePetal[];
-  /** The box around the closed parcel. It is taller than most open bouquets. */
-  readonly fit: Fit;
+  /** The box around the closed parcel, with room to shake. It is taller than most open bouquets. */
+  private readonly closed: Fit;
+  /** The paper swings out further than it ends up. This is the widest it gets. */
+  private widest = 0;
 
   /** Seconds since the parcel appeared, and since the tap. */
   private clock = 0;
@@ -95,7 +97,10 @@ export class Unwrap {
     this.frames = new Array<Float32Array>(KEYFRAMES);
     this.frames[0] = this.build(0);
     this.frames[KEYFRAMES - 1] = open;
-    this.fit = fitMesh(this.frames[0]);
+    const { width, height, centerY } = fitMesh(this.frames[0]);
+    // It shakes around the ribbon, so its top edge moves the furthest.
+    const tall = centerY + height / 2 - PIVOT_Y;
+    this.closed = { width: width + 2 * SHAKE * tall, height, centerY };
     this.petals = loosePetals(arrangement, TIMELINE.petals.to - TIMELINE.petals.from);
   }
 
@@ -104,6 +109,7 @@ export class Unwrap {
     for (let slot = 0; slot < KEYFRAMES; slot++) {
       if (this.frames[slot]) continue;
       this.frames[slot] = this.build(slot);
+      this.widest = Math.max(this.widest, fitMesh(this.frames[slot]).width);
       return slot;
     }
     return -1;
@@ -175,6 +181,19 @@ export class Unwrap {
     return moment;
   }
 
+  /** The box that holds everything when the parcel is this far open. `end` is the one of the open bouquet. */
+  fitAt(open: number, end: Fit): Fit {
+    const { closed } = this;
+    const out = ramp(open, 0.12, 0.42);
+    const back = ramp(open, 0.5, 1);
+    const low = ramp(open, 0.3, 0.9);
+    return {
+      width: lerp(lerp(closed.width, Math.max(this.widest, end.width), out), end.width, back),
+      height: lerp(closed.height, end.height, low),
+      centerY: lerp(closed.centerY, end.centerY, low),
+    };
+  }
+
   /** The quarter turn right after the reveal, then slow swings that come to rest at the front. */
   private guide(time: number): number {
     if (this.phase === "closed") return 0;
@@ -187,15 +206,4 @@ export class Unwrap {
     const strength = ramp(after, 0, 5) * (1 - ramp(after, SWING_SECONDS - 6, SWING_SECONDS));
     return SWING * Math.sin(after * SWING_SPEED) * strength;
   }
-}
-
-/** Follows the parcel while it opens, so the picture always holds all of it. The paper swings out before it sinks. */
-export function fitBetween(closed: Fit, open: Fit, at: number): Fit {
-  const wide = ramp(at, 0.12, 0.48);
-  const low = ramp(at, 0.3, 0.9);
-  return {
-    width: lerp(closed.width, open.width, wide),
-    height: lerp(closed.height, open.height, low),
-    centerY: lerp(closed.centerY, open.centerY, low),
-  };
 }
