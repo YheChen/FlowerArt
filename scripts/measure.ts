@@ -24,7 +24,7 @@ const bouquet: Bouquet = {
   greens: ["eucalyptus", "fern", "babysbreath"],
   paper: PAPER.kraft,
   ribbon: RIBBON.crimson,
-  to: "Mei",
+  to: "Amy",
   from: "Leo",
   message: LONG_MESSAGE,
 };

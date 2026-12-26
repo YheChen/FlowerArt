@@ -43,8 +43,8 @@ describe("letter text", () => {
   });
 
   test("names frame the message and the sender stands on the right", () => {
-    const layout = letter("\n\nHappy birthday\n\n", "Mei", "Leo");
-    expect(rowsOf(layout)).toEqual(["To Mei", "", "Happy birthday", "", "From Leo"]);
+    const layout = letter("\n\nHappy birthday\n\n", "Amy", "Leo");
+    expect(rowsOf(layout)).toEqual(["To Amy", "", "Happy birthday", "", "From Leo"]);
     const last = layout.lines[4];
     expect(last.col + last.width).toBe(layout.cols);
   });
@@ -113,7 +113,7 @@ function bouquet(stems: Stem[], message: string): Bouquet {
     greens: Object.keys(GREEN) as GreenName[],
     paper: PAPER.kraft,
     ribbon: RIBBON.crimson,
-    to: "Mei",
+    to: "Amy",
     from: "Leo",
     message,
   };

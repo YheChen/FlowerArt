@@ -20,7 +20,7 @@ const bouquet: Bouquet = {
   greens: [],
   paper: 1,
   ribbon: 1,
-  to: "Mei",
+  to: "Amy",
   from: "Leo",
   message: "A secret message",
 };

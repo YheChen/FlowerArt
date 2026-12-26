@@ -244,21 +244,21 @@ const sheets: Record<string, () => void> = {
   },
   /** The unwrap as it plays. */
   story() {
-    const bouquet = letterTo("Mei", "Leo", LONG_MESSAGE);
+    const bouquet = letterTo("Amy", "Leo", LONG_MESSAGE);
     const images: Image[] = [];
     for (const seconds of [0.9, 1.3, 1.7, 2.1, 2.5, 2.9, 3.2, 3.5, 3.8]) images.push(during(bouquet, pictureFor(1000, 760, 1), seconds));
     save("story", sheet(images, 3));
   },
   letter() {
-    const long = letterTo("Mei", "Leo", LONG_MESSAGE);
+    const long = letterTo("Amy", "Leo", LONG_MESSAGE);
     const images: Image[] = [];
     for (const yaw of [0, 2.1, 2.6, Math.PI]) images.push(screen(long, 1440, 900, 1, yaw));
     save("letter", sheet(images, 2));
   },
   phone() {
-    const long = letterTo("Mei", "Leo", LONG_MESSAGE);
+    const long = letterTo("Amy", "Leo", LONG_MESSAGE);
     const chinese = letterTo("小美", "妈妈", "生日快乐！愿你每天都有花开，\n每一步都走得稳稳当当。\n外婆说等你回来包饺子。🥟");
-    const short = letterTo("Mei", "", "Happy birthday!", first(SAMPLE, 1));
+    const short = letterTo("Amy", "", "Happy birthday!", first(SAMPLE, 1));
     const images: Image[] = [];
     for (const bouquet of [long, chinese, short]) images.push(screen(bouquet, 390, 844, 2, Math.PI));
     images.push(screen(long, 390, 844, 2, 2.3));
@@ -294,7 +294,7 @@ function preview(): Image {
 
 /** Parcel, bouquet and letter next to each other. */
 function overview(): Image {
-  const bouquet = letterTo("Mei", "Leo", "Happy birthday!\n\nMay every day of your new year\nbring you flowers.");
+  const bouquet = letterTo("Amy", "Leo", "Happy birthday!\n\nMay every day of your new year\nbring you flowers.");
   return sheet([during(bouquet, pictureFor(860, 960, 1), -1), screen(bouquet, 860, 960, 1, 0), screen(bouquet, 860, 960, 1, Math.PI)], 3);
 }
 

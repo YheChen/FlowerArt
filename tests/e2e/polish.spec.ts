@@ -15,7 +15,7 @@ const GIFT: Bouquet = {
   greens: ["fern"],
   paper: 1,
   ribbon: 1,
-  to: "Mei",
+  to: "Amy",
   from: "Leo",
   message: LONG_MESSAGE,
 };
@@ -137,7 +137,7 @@ test("everything works with the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("img")).toHaveAttribute("aria-label", "A bouquet of 1 red rose");
   await tabTo(page, "To");
-  await page.keyboard.type("Mei");
+  await page.keyboard.type("Amy");
   await tabTo(page, "Message");
   await page.keyboard.type("Hello");
   await tabTo(page, "Link to the bouquet");

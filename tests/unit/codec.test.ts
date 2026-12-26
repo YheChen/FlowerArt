@@ -15,7 +15,7 @@ const sample: Bouquet = {
   greens: ["fern", "babysbreath"],
   paper: PAPER.kraft,
   ribbon: RIBBON.crimson,
-  to: "Mei",
+  to: "Amy",
   from: "A friend",
   message: "Every one of these is made of letters.\n\nHappy birthday.",
 };
@@ -55,7 +55,7 @@ describe("round trip", () => {
 
   test("an old link still opens", () => {
     // A link made by the first version. If this test fails, shared links are broken.
-    const old = "HctBCsMgEIXhqwyuh0BsWuOyi0I3PUHiwuILEVoTVFq8fYbs3vfgn3oetB3szWh7ZZGYjeNJ88UJelYvRMXqTkuOSEHm44fcaEugbaG6ooBioa8P5_FBrcilm9Ocnn7fG71jrmvwrZPWoI3_UbkD";
+    const old = "HcvBCsMgEATQX1k8LwGtbfDYQ6H_kHiwuCFbGhNUCvv3WXIZ5g3MZNG74MNjdOGOKjWOESeHt6iwaJ6bGE1YKlPJWl9_qgJ7IdgX6Cs1Am6wpXwNP-qdahvmMpd3Og6BD9e-5iSDfi2L_3Iz8QQ";
     expect(decode(old)).toEqual({ ok: true, bouquet: sample });
   });
 });

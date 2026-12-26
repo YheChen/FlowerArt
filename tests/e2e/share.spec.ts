@@ -29,7 +29,7 @@ test("a bouquet travels in its link to a clean browser", async ({ page, browser 
   await page.getByRole("radio", { name: "sage" }).check({ force: true });
   await page.getByRole("radio", { name: "gold" }).check({ force: true });
   await page.getByRole("checkbox", { name: "fern" }).check();
-  await page.getByLabel("To", { exact: true }).fill("Mei");
+  await page.getByLabel("To", { exact: true }).fill("Amy");
   await page.getByLabel("From", { exact: true }).fill("Leo & Zoë");
   await page.getByLabel("Message").fill("Happy birthday!\n<b>生日快乐</b> 🌷");
   const flowers = "A bouquet of 2 red roses, 1 pink lily and 1 white lavender sprig, with fern";
@@ -44,7 +44,7 @@ test("a bouquet travels in its link to a clean browser", async ({ page, browser 
   guest.on("request", (request) => requests.push(request.url() + (request.postData() ?? "")));
   await guest.goto(link);
   await expect(guest).toHaveTitle("Someone sent you flowers");
-  await expect(guest.getByRole("heading", { name: "For Mei" })).toBeVisible();
+  await expect(guest.getByRole("heading", { name: "For Amy" })).toBeVisible();
   // Nothing gives the flowers or the letter away before the parcel is open.
   await expect(picture(guest)).toHaveAttribute("aria-label", "A closed parcel");
   await expect(guest.getByText("Drag to turn it around")).toBeHidden();
@@ -56,7 +56,7 @@ test("a bouquet travels in its link to a clean browser", async ({ page, browser 
 
   await button(guest, "Read the letter").click();
   const letter = guest.getByRole("dialog", { name: "The letter" });
-  await expect(letter).toContainText("To Mei");
+  await expect(letter).toContainText("To Amy");
   await expect(letter).toContainText("From Leo & Zoë");
   // The markup in the message stays text.
   await expect(letter.getByText("<b>生日快乐</b> 🌷")).toBeVisible();

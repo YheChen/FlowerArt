@@ -63,7 +63,7 @@ describe("draft", () => {
 
   it("takes back one step at a time, with typing in one field as a single step", () => {
     const type = (field: "to" | "message", text: string): DraftAction => ({ type: "text", field, text });
-    let draft = run(empty(), add(FLOWER.rose), type("message", "H"), type("message", "Hi"), type("message", "Hi!"), type("to", "Mei"));
+    let draft = run(empty(), add(FLOWER.rose), type("message", "H"), type("message", "Hi"), type("message", "Hi!"), type("to", "Amy"));
     draft = run(draft, { type: "paper", paper: PAPER.sage }, { type: "undo" });
     expect(draft.bouquet.paper).toBe(PAPER.kraft);
     draft = editDraft(draft, { type: "undo" });
@@ -106,13 +106,13 @@ describe("presets", () => {
   });
 
   it("surprises with a valid bouquet that looks different and keeps the letter", () => {
-    let current = { ...emptyBouquet(1), to: "Mei", message: "Hello" };
+    let current = { ...emptyBouquet(1), to: "Amy", message: "Hello" };
     const seen = new Set<string>();
     for (let seed = 0; seed < 200; seed++) {
       const next = surprise(seed, current);
       expect(isBouquet(next)).toBe(true);
       expect([next.paper, next.ribbon]).not.toEqual([current.paper, current.ribbon]);
-      expect(next).toMatchObject({ to: "Mei", message: "Hello", seed });
+      expect(next).toMatchObject({ to: "Amy", message: "Hello", seed });
       seen.add(`${next.paper}:${next.ribbon}`);
       current = next;
     }

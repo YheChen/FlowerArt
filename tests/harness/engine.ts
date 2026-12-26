@@ -51,7 +51,7 @@ let stage: Stage | null = null;
 let phases: string[] = [];
 
 function arrange(stems: Stem[], message = ""): Bouquet {
-  const names = message ? { to: "Mei", from: "Leo" } : { to: "", from: "" };
+  const names = message ? { to: "Amy", from: "Leo" } : { to: "", from: "" };
   return { v: 1, seed: 7, stems, greens: ["eucalyptus", "babysbreath"], paper: PAPER.kraft, ribbon: RIBBON.crimson, message, ...names };
 }
 
