@@ -26,3 +26,8 @@ next-env.d.ts
 .DS_Store
 *.pem
 *.log
+
+# private, stays on this computer
+/handover.json
+/reference/shot.mjs
+/reference/previews/bouquet.png
