@@ -169,7 +169,30 @@
 }
 
 .swap {
+  position: relative;
+  display: grid;
   flex: 1 1 180px;
+}
+
+/* Safari ignores the height of a menu that it draws itself. So the page draws it, with an arrow of its own.
+   The longest name just fits on a phone that is 375 pixels wide. */
+.swap select {
+  appearance: none;
+  padding: 9px 22px 9px 9px;
+  text-overflow: ellipsis;
+}
+
+.swap::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 4px);
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 
 .greens {

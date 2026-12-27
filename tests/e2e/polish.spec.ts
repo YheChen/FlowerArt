@@ -49,6 +49,8 @@ function smallTargets(page: Page): Promise<string[]> {
       const { width, height } = target.getBoundingClientRect();
       if (width === 0) continue;
       if (width < 44 || height < 44) small.push(`${target.textContent || target.tagName} ${Math.round(width)}x${Math.round(height)}`);
+      // Safari makes a menu that it draws itself 25 pixels high, whatever the page says. Chromium would not show that.
+      if (element.matches("select") && getComputedStyle(element).appearance !== "none") small.push("a menu that Safari draws itself");
     }
     return small;
   });
