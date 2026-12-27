@@ -7,6 +7,8 @@ import { getPen, whenIdle } from "./kit";
 /** Characters across a picture. More makes the flower clearer, fewer keeps the characters readable. */
 const COLUMNS = 34;
 const SMALLEST_CELL = 3;
+/** Pictures to remember. A color picker can ask for hundreds of colors in a minute. */
+const MOST = 150;
 
 type Job = { flower: FlowerId; color: ColorId; size: number; done(image: Image): void };
 
@@ -32,6 +34,7 @@ function work(): void {
       const name = nameOf(job);
       const image = finished.get(name) ?? (await draw(job));
       finished.set(name, image);
+      if (finished.size > MOST) finished.delete(finished.keys().next().value!);
       job.done(image);
     }
     busy = false;

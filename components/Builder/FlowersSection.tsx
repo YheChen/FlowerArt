@@ -27,8 +27,10 @@ function StemEditor({ stems, selected, edit }: Props) {
         legend="Color"
         name="color"
         options={getFlower(stem.f).colors.map(getColor)}
+        look={getColor}
         value={stem.c}
         onChange={(color) => edit({ type: "recolor", color })}
+        onOpen={() => edit({ type: "settle" })}
       />
       <div className={styles.actions}>
         <label className={styles.swap}>

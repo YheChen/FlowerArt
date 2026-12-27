@@ -1,6 +1,7 @@
 import { SPECIES } from "@/lib/engine/species";
+import { accentOf, difference, fabricTones, hexOf, isCustom, petalTones } from "./color";
 import { COLOR, GREEN, PAPER, RESOLUTION, RIBBON } from "./ids";
-import type { ColorId, FlowerId, GreenName, PaperId, ResolutionId, RibbonId, TonePair } from "./types";
+import type { ColorId, CustomColor, FlowerId, GreenName, PaperId, ResolutionId, RibbonId, TonePair } from "./types";
 
 export type FlowerInfo = {
   id: FlowerId;
@@ -43,6 +44,44 @@ export const COLORS: readonly ColorInfo[] = [
   { id: COLOR.blue, name: "blue", tones: ["#2447a8", "#a9ccff"] },
 ];
 
+/** Everyday names for picked colors, where none of the listed ones is close. */
+const OTHER_NAMES: readonly (readonly [name: string, hex: string])[] = [
+  ["black", "#141414"],
+  ["dark gray", "#4a4a4a"],
+  ["gray", "#858585"],
+  ["light gray", "#c8c8c8"],
+  ["cream", "#fbeccb"],
+  ["beige", "#dcc6a0"],
+  ["brown", "#7a4a24"],
+  ["dark brown", "#33190c"],
+  ["burgundy", "#6e1026"],
+  ["red", "#e0202c"],
+  ["orange", "#ff8c1a"],
+  ["gold", "#d4a017"],
+  ["olive", "#7c7a22"],
+  ["lime", "#a8e61d"],
+  ["mint", "#b4f0cf"],
+  ["green", "#6fcf7f"],
+  ["green", "#1f9e35"],
+  ["dark green", "#14502a"],
+  ["dark green", "#2c4a1e"],
+  ["sage", "#9db08c"],
+  ["dark teal", "#0c434c"],
+  ["teal", "#13807f"],
+  ["turquoise", "#2fdcd8"],
+  ["blue", "#2456e6"],
+  ["blue", "#4c82b6"],
+  ["navy", "#15235f"],
+  ["pale blue", "#dfe7fb"],
+  ["pale blue", "#b4dbe8"],
+  ["dark purple", "#3c1266"],
+  ["purple", "#7d2cc4"],
+  ["magenta", "#d61fb8"],
+  ["hot pink", "#ff3d94"],
+  ["mauve", "#a77a9c"],
+  ["dusty pink", "#bd8a8e"],
+];
+
 export const PAPERS: readonly PaperInfo[] = [
   { id: PAPER.kraft, name: "kraft", tones: ["#9e7045", "#edc794"] },
   { id: PAPER.ivory, name: "ivory", tones: ["#a89878", "#fbf1da"] },
@@ -53,6 +92,7 @@ export const PAPERS: readonly PaperInfo[] = [
 
 export const RIBBONS: readonly RibbonInfo[] = [
   { id: RIBBON.crimson, name: "crimson", tones: ["#8f1028", "#f0425c"], accent: "#f0607a" },
+  { id: RIBBON.pink, name: "pink", tones: ["#b8386f", "#ff9cc4"], accent: "#ff9cc4" },
   { id: RIBBON.cream, name: "cream", tones: ["#b09a72", "#fff3d6"], accent: "#f3dfb6" },
   { id: RIBBON.gold, name: "gold", tones: ["#9a6a10", "#ffd166"], accent: "#e9b949" },
   { id: RIBBON.forest, name: "forest", tones: ["#1f5a35", "#7fce8f"], accent: "#7cc48a" },
@@ -95,16 +135,42 @@ function pick<T>(map: Map<number, T>, id: number, what: string): T {
   return found;
 }
 
+/** What people would call a picked color. Only for descriptions, so close is good enough. */
+function nameOf(color: CustomColor): string {
+  const hex = hexOf(color);
+  let name = "";
+  let nearest = Infinity;
+  const compare = (other: string, sample: string) => {
+    const distance = difference(hex, sample);
+    if (distance >= nearest) return;
+    nearest = distance;
+    name = other;
+  };
+  for (const listed of COLORS) compare(listed.name, listed.tones[1]);
+  for (const [other, sample] of OTHER_NAMES) compare(other, sample);
+  return name;
+}
+
 export const getFlower = (id: FlowerId) => pick(flowerById, id, "flower");
-export const getColor = (id: ColorId) => pick(colorById, id, "color");
-export const getPaper = (id: PaperId) => pick(paperById, id, "paper");
-export const getRibbon = (id: RibbonId) => pick(ribbonById, id, "ribbon");
+
+export function getColor(id: ColorId): ColorInfo {
+  return isCustom(id) ? { id, name: nameOf(id), tones: petalTones(id) } : pick(colorById, id, "color");
+}
+
+export function getPaper(id: PaperId): PaperInfo {
+  return isCustom(id) ? { id, name: nameOf(id), tones: fabricTones(id) } : pick(paperById, id, "paper");
+}
+
+export function getRibbon(id: RibbonId): RibbonInfo {
+  return isCustom(id) ? { id, name: nameOf(id), tones: fabricTones(id), accent: accentOf(id) } : pick(ribbonById, id, "ribbon");
+}
+
 export const getResolution = (id: ResolutionId = RESOLUTION.normal) => pick(resolutionById, id, "resolution");
 
 export const isFlowerId = (id: number): id is FlowerId => flowerById.has(id);
-export const isColorId = (id: number): id is ColorId => colorById.has(id);
-export const isPaperId = (id: number): id is PaperId => paperById.has(id);
-export const isRibbonId = (id: number): id is RibbonId => ribbonById.has(id);
+export const isColorId = (id: number): id is ColorId => colorById.has(id) || isCustom(id);
+export const isPaperId = (id: number): id is PaperId => paperById.has(id) || isCustom(id);
+export const isRibbonId = (id: number): id is RibbonId => ribbonById.has(id) || isCustom(id);
 export const isResolutionId = (id: number): id is ResolutionId => resolutionById.has(id);
 
 export function greenFromId(id: number): GreenName | undefined {

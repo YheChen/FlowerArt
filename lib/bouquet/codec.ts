@@ -11,6 +11,8 @@ import type { Bouquet, GreenName } from "./types";
  *   tuple -> JSON -> deflate-raw -> base64url
  *   [1, seed, [f, c, f, c, ...], [green ids], paper, ribbon, to, from, message, resolution, check]
  *
+ * Colors, paper and ribbon are ids from `ids.ts`, or 0x1000000 + rgb if somebody picked their own.
+ *
  * The resolution came later. It is left out when it is normal, so old links still mean the same.
  *
  * `check` is a hash of everything before it. Deflate has no checksum of its own, so without

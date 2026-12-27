@@ -1,6 +1,7 @@
 import { deflateSync, inflateSync, strToU8 } from "fflate";
 import { describe, expect, test } from "vitest";
 import { MAX_DECODED, MAX_ENCODED, decode, encode } from "@/lib/bouquet/codec";
+import { customColor } from "@/lib/bouquet/color";
 import { COLOR, FLOWER, PAPER, RESOLUTION, RIBBON } from "@/lib/bouquet/ids";
 import type { Bouquet } from "@/lib/bouquet/types";
 import { randomBouquet, testRng } from "./random-bouquet";
@@ -73,6 +74,37 @@ describe("round trip", () => {
     const written = JSON.parse(Buffer.from(inflateSync(Buffer.from(payload, "base64url"))).toString()) as unknown[];
     expect(written).toHaveLength(10);
     expect(written.slice(6, 9)).toEqual([sample.to, sample.from, sample.message]);
+  });
+
+  test("picked colors survive, also in the longest possible link", () => {
+    const next = testRng(20261227);
+    const pick = () => customColor(`#${Math.floor(next() * 0x1000000).toString(16).padStart(6, "0")}`);
+    let message = "";
+    for (let i = 0; i < 280; i++) message += String.fromCodePoint(0x20000 + Math.floor(next() * 40000));
+    for (let i = 0; i < 200; i++) {
+      const stems: Bouquet["stems"] = [];
+      for (let k = 0; k < 15; k++) stems.push({ f: FLOWER.rose, c: pick() });
+      const bouquet: Bouquet = { ...sample, stems, paper: pick(), ribbon: pick(), message, resolution: RESOLUTION.highest };
+      const payload = encode(bouquet);
+      expect(payload.length).toBeLessThan(MAX_ENCODED);
+      expect(decode(payload)).toEqual({ ok: true, bouquet });
+    }
+  });
+
+  test("numbers that are neither a listed nor a picked color are refused, even with a matching checksum", () => {
+    const parts = JSON.parse(Buffer.from(inflateSync(Buffer.from(encode(sample), "base64url"))).toString()) as unknown[];
+    const forge = (at: number, value: unknown) => {
+      const body = parts.slice(0, 9);
+      body[at] = value;
+      return decode(pack([...body, checksum(JSON.stringify(body))]));
+    };
+    const [flower, , ...others] = parts[2] as number[];
+    expect(forge(4, 0x1fb5a81).ok).toBe(true);
+    for (const wrong of [0, 99, 0xffffff, 0x2000000, 0x1fb5a81 + 0.5, -0x1000000, "#1fb5a8", null]) {
+      expect(forge(2, [flower, wrong, ...others]), `flower ${wrong}`).toEqual({ ok: false, reason: "invalid" });
+      expect(forge(4, wrong), `paper ${wrong}`).toEqual({ ok: false, reason: "invalid" });
+      expect(forge(5, wrong), `ribbon ${wrong}`).toEqual({ ok: false, reason: "invalid" });
+    }
   });
 
   test("an unknown resolution is refused, even with a matching checksum", () => {

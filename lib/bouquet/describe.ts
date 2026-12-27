@@ -18,7 +18,8 @@ export function describeBouquet(bouquet: Pick<Bouquet, "stems" | "greens">): str
 
   const groups = new Map<string, { count: number; one: string; many: string }>();
   for (const stem of bouquet.stems) {
-    const key = `${stem.f}:${stem.c}`;
+    // By name, because two shades of green are still two green roses.
+    const key = `${stem.f}:${getColor(stem.c).name}`;
     const group = groups.get(key);
     if (group) {
       group.count++;

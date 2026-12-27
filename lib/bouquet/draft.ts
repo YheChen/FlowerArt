@@ -1,4 +1,5 @@
 import { getFlower, getResolution } from "./catalog";
+import { isCustom } from "./color";
 import { PAPER, RIBBON } from "./ids";
 import { cleanMessage, cleanName } from "./text";
 import {
@@ -22,8 +23,8 @@ type Snapshot = { bouquet: Bouquet; selected: number };
 export type Draft = Snapshot & {
   /** Earlier versions, the latest one last. */
   past: Snapshot[];
-  /** What the last change was made in. Typing in one field or moving the slider counts as a single step. */
-  busy: TextField | "resolution" | null;
+  /** What the last change was made in. Typing in one field, moving the slider or trying colors in a picker counts as a single step. */
+  busy: TextField | "resolution" | "color" | "paper" | "ribbon" | null;
 };
 
 export type DraftAction =
@@ -39,6 +40,8 @@ export type DraftAction =
   | { type: "resolution"; resolution: ResolutionId }
   | { type: "text"; field: TextField; text: string }
   | { type: "replace"; bouquet: Bouquet }
+  /** Whatever comes next is a new step, even in the same place. */
+  | { type: "settle" }
   | { type: "undo" };
 
 const MAX_UNDO = 100;
@@ -74,16 +77,16 @@ function step(draft: Draft, change: Partial<Bouquet>, selected = draft.selected)
   return { bouquet: { ...draft.bouquet, ...change }, selected, past, busy: null };
 }
 
-/** Like `step`, but further changes in the same place belong to the same step. */
+/** Like `step`, but further changes in the same place belong to the same step. Without a place, every change is its own. */
 function slide(draft: Draft, change: Partial<Bouquet>, place: Draft["busy"]): Draft {
-  if (draft.busy === place) return { ...draft, bouquet: { ...draft.bouquet, ...change } };
+  if (place !== null && draft.busy === place) return { ...draft, bouquet: { ...draft.bouquet, ...change } };
   return { ...step(draft, change), busy: place };
 }
 
-function changeStem(draft: Draft, stem: Stem): Draft {
+function changeStem(draft: Draft, stem: Stem, place: Draft["busy"] = null): Draft {
   const stems = [...draft.bouquet.stems];
   stems[draft.selected] = stem;
-  return step(draft, { stems });
+  return slide(draft, { stems }, place);
 }
 
 /** Returns the same object when an action changes nothing, so it never becomes an empty undo step. */
@@ -98,10 +101,11 @@ export function editDraft(draft: Draft, action: DraftAction): Draft {
       return step(draft, { stems: [...stems, { f: action.flower, c: colorFor(stems, action.flower) }] }, stems.length);
 
     case "select":
-      return stems[action.index] ? { ...draft, selected: action.index } : draft;
+      return stems[action.index] ? { ...draft, selected: action.index, busy: null } : draft;
 
     case "recolor":
-      return !stem || stem.c === action.color ? draft : changeStem(draft, { ...stem, c: action.color });
+      if (!stem || stem.c === action.color) return draft;
+      return changeStem(draft, { ...stem, c: action.color }, isCustom(action.color) ? "color" : null);
 
     case "swap": {
       if (!stem || stem.f === action.flower) return draft;
@@ -127,10 +131,12 @@ export function editDraft(draft: Draft, action: DraftAction): Draft {
     }
 
     case "paper":
-      return bouquet.paper === action.paper ? draft : step(draft, { paper: action.paper });
+      if (bouquet.paper === action.paper) return draft;
+      return slide(draft, { paper: action.paper }, isCustom(action.paper) ? "paper" : null);
 
     case "ribbon":
-      return bouquet.ribbon === action.ribbon ? draft : step(draft, { ribbon: action.ribbon });
+      if (bouquet.ribbon === action.ribbon) return draft;
+      return slide(draft, { ribbon: action.ribbon }, isCustom(action.ribbon) ? "ribbon" : null);
 
     case "green": {
       if (bouquet.greens.includes(action.green) === action.on) return draft;
@@ -152,6 +158,9 @@ export function editDraft(draft: Draft, action: DraftAction): Draft {
 
     case "replace":
       return step(draft, action.bouquet, action.bouquet.stems.length - 1);
+
+    case "settle":
+      return draft.busy === null ? draft : { ...draft, busy: null };
 
     case "undo": {
       const last = draft.past.at(-1);

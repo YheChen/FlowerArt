@@ -68,6 +68,18 @@ These rules shape every shared bouquet. Changing one changes how old links look.
 - **"Copy as text" adds the letter below the flowers** and is 64 characters wide, so mail programs do not wrap it.
 - **The PNG shows the front only,** about 1560 by 1872 pixels, whatever the size of the window is. It has the resolution of the bouquet.
 
+## Colors
+
+- **Every list of colors ends with "custom",** which opens the color picker of the browser or the phone. Everybody knows their own, it works with a keyboard and a screen reader, and it adds no library.
+- **One picked color becomes two tones.** Everything here is drawn with a light tone and a deeper one for the shadows. The picked color is the light one, so a rose looks like the color in the picker. The deep one is worked out the way the pairs in the catalog relate: blues get much deeper, yellows turn toward orange. A second picker would ask for something nobody has an opinion about.
+- **Very dark colors look as if in more light.** On the nearly black page, a black rose would be invisible, so it is dark gray. Navy keeps its hue and saturation and gets lighter.
+- **Black, navy or gray ribbons get lighter buttons.** The buttons have the color of the ribbon, but their contrast never drops below 4.5:1. Gray goes even lighter, because a gray button looks switched off.
+- **The picker keeps its color.** It stays on offer after going back to the list, and one click gives it to the next flower as well.
+- **One visit to the picker is one step for undo,** however many shades it passes.
+- **A picked color is a number like any id,** 0x1000000 plus its red, green and blue. Ids will never get that high, so the format of the link did not change, and links from before stay the same to the last character.
+- **Descriptions use everyday names.** "1 turquoise daisy" says more than "1 #1fb5a8 daisy", so a picked color gets the name of the closest of some 45 samples, where hue counts more than lightness. Two shades of green count as "2 green roses".
+- **"Surprise me" keeps to the lists.** Those colors were chosen to go together.
+
 ## Resolution
 
 - **The resolution is part of the gift.** Whoever makes the bouquet picks it, and the link carries it. The person who gets it can still change it, but only on their own screen.

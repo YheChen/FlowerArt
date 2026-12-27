@@ -4,7 +4,7 @@ Make a bouquet out of text characters, write a letter and send both as a link. W
 
 ![The closed parcel, the open bouquet and the letter on its back](docs/overview.png)
 
-The flowers are real 3D shapes, drawn as characters in the browser. There are 12 kinds of flowers, 3 kinds of greenery, 5 papers and 6 ribbons. A slider sets the resolution, from a few large characters to many tiny ones. The bouquet and the letter are written into the link itself, so sharing needs no account and no database.
+The flowers are real 3D shapes, drawn as characters in the browser. There are 12 kinds of flowers, 3 kinds of greenery, 5 papers and 7 ribbons. If you like none of the colors, a color picker has all the others. A slider sets the resolution, from a few large characters to many tiny ones. The bouquet and the letter are written into the link itself, so sharing needs no account and no database.
 
 - [Run it on your computer](#run-it-on-your-computer)
 - [Settings](#settings)

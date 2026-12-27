@@ -40,12 +40,12 @@ function complaints(page: Page): string[] {
   return list;
 }
 
-/** Things to press that are smaller than 44 pixels. Hidden radio buttons count as big as the label around them. */
+/** Things to press that are smaller than 44 pixels. Hidden inputs count as big as the label around them. */
 function smallTargets(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const small: string[] = [];
     for (const element of document.querySelectorAll<HTMLElement>("a, button, input, select, textarea")) {
-      const target = element.matches("[type=radio], [type=checkbox]") ? (element.closest("label") ?? element) : element;
+      const target = element.matches("[type=radio], [type=checkbox], [type=color]") ? (element.closest("label") ?? element) : element;
       const { width, height } = target.getBoundingClientRect();
       if (width === 0) continue;
       if (width < 44 || height < 44) small.push(`${target.textContent || target.tagName} ${Math.round(width)}x${Math.round(height)}`);
@@ -84,6 +84,8 @@ for (const [device, viewport] of Object.entries({
     await expect(page.getByText("No flowers yet.")).toBeVisible();
     await inspect(page, "the empty builder");
     await button(page, "Surprise me").click();
+    // Buttons and borders have to stay readable in the darkest color.
+    await page.getByRole("group", { name: "Ribbon", exact: true }).getByLabel(/^custom color/).fill("#000001");
     await page.getByLabel("Message").fill(LONG_MESSAGE);
     await expect(button(page, "Copy link")).toBeVisible();
     await inspect(page, "the builder");

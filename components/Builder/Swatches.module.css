@@ -38,7 +38,8 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.option:has(:checked) {
+.option:has(:checked),
+.chosen {
   border-color: var(--accent);
 }
 
@@ -48,7 +49,7 @@
 }
 
 @media (hover: hover) {
-  .option:not(:has(:checked)):hover {
+  .option:not(:has(:checked), .chosen):hover {
     border-color: var(--rule);
   }
 }
@@ -59,4 +60,26 @@
   width: 24px;
   height: 24px;
   border-bottom: 8px solid;
+}
+
+/* Below the colors that have no names. */
+.plain .custom {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* Lies over the whole label, so the browser opens the color picker right there. */
+.picker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Until somebody has picked a color of their own. */
+.wheel {
+  border: 0;
+  background: conic-gradient(#ff5468, #ffd166, #7fce8f, #a9ccff, #d3a2ff, #ffb6d3, #ff5468);
 }

@@ -45,6 +45,7 @@ export const RIBBON = {
   forest: 4,
   sky: 5,
   plum: 6,
+  pink: 7,
 } as const;
 
 export const GREEN = {
@@ -63,9 +64,12 @@ export const RESOLUTION = {
   highest: 6,
 } as const;
 
+/** A color that somebody picked themselves, see `color.ts`. It can stand wherever a color from a list can. */
+export type CustomColor = number & { readonly custom: true };
+
 export type FlowerId = (typeof FLOWER)[keyof typeof FLOWER];
-export type ColorId = (typeof COLOR)[keyof typeof COLOR];
-export type PaperId = (typeof PAPER)[keyof typeof PAPER];
-export type RibbonId = (typeof RIBBON)[keyof typeof RIBBON];
+export type ColorId = (typeof COLOR)[keyof typeof COLOR] | CustomColor;
+export type PaperId = (typeof PAPER)[keyof typeof PAPER] | CustomColor;
+export type RibbonId = (typeof RIBBON)[keyof typeof RIBBON] | CustomColor;
 export type GreenName = keyof typeof GREEN;
 export type ResolutionId = (typeof RESOLUTION)[keyof typeof RESOLUTION];

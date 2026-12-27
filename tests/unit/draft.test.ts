@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { customColor } from "@/lib/bouquet/color";
 import { editDraft, emptyBouquet, startDraft, type Draft, type DraftAction } from "@/lib/bouquet/draft";
 import { COLOR, FLOWER, PAPER, RESOLUTION, RIBBON, type ResolutionId } from "@/lib/bouquet/ids";
 import { LEAST, PRESETS, surprise } from "@/lib/bouquet/presets";
@@ -84,6 +85,45 @@ describe("draft", () => {
     expect(isDraft(fine.bouquet)).toBe(true);
     expect(editDraft(fine, { type: "undo" }).bouquet).toEqual(start.bouquet);
     expect(surprise(5, fine.bouquet).resolution).toBe(RESOLUTION.highest);
+  });
+
+  it("counts everything that is tried in one visit to a color picker as a single step", () => {
+    const [teal, green, blue] = [customColor("#1fb5a8"), customColor("#1fb560"), customColor("#1f60b5")];
+    const start = run(empty(), add(FLOWER.rose), add(FLOWER.lily));
+    const open: DraftAction = { type: "settle" };
+    const changes: ((color: typeof teal) => DraftAction)[] = [
+      (color) => ({ type: "recolor", color }),
+      (color) => ({ type: "paper", paper: color }),
+      (color) => ({ type: "ribbon", ribbon: color }),
+    ];
+    for (const change of changes) {
+      const once = run(start, open, change(teal), change(green), change(blue));
+      expect(isBouquet(once.bouquet)).toBe(true);
+      expect(once.bouquet).toEqual(run(start, change(blue)).bouquet);
+      expect(editDraft(once, { type: "undo" }).bouquet).toEqual(start.bouquet);
+      // Opening it again starts a new step, and so does a color from the list.
+      const twice = run(once, open, change(teal), change(green));
+      expect(editDraft(twice, { type: "undo" }).bouquet).toEqual(once.bouquet);
+      expect(run(once, change(1 as never), { type: "undo" }).bouquet).toEqual(once.bouquet);
+    }
+    expect(editDraft(start, open)).toBe(start);
+  });
+
+  it("keeps the steps of two flowers apart", () => {
+    const [teal, blue] = [customColor("#1fb5a8"), customColor("#1f60b5")];
+    const start = run(empty(), add(FLOWER.rose), add(FLOWER.lily));
+    const both = run(start, { type: "recolor", color: teal }, { type: "select", index: 0 }, { type: "recolor", color: blue });
+    expect(both.bouquet.stems.map((stem) => stem.c)).toEqual([blue, teal]);
+    expect(editDraft(both, { type: "undo" }).bouquet.stems.map((stem) => stem.c)).toEqual([COLOR.red, teal]);
+  });
+
+  it("treats a picked color like one from the list when flowers are added or swapped", () => {
+    const teal = customColor("#1fb5a8");
+    const draft = run(empty(), add(FLOWER.rose), { type: "recolor", color: teal }, add(FLOWER.rose), { type: "swap", flower: FLOWER.lily });
+    expect(draft.bouquet.stems).toEqual([
+      { f: FLOWER.rose, c: teal },
+      { f: FLOWER.lily, c: teal },
+    ]);
   });
 
   it("does not turn actions without an effect into undo steps", () => {

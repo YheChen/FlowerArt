@@ -21,6 +21,27 @@ async function copied(page: Page, name: string, status: RegExp): Promise<string>
   return page.evaluate(() => navigator.clipboard.readText());
 }
 
+/** Angle on the color wheel in degrees. NaN for everything that is nearly gray. */
+function hueOf(r: number, g: number, b: number): number {
+  const most = Math.max(r, g, b);
+  const range = most - Math.min(r, g, b);
+  if (range < 60) return NaN;
+  const sixth = most === r ? (g - b) / range : most === g ? 2 + (b - r) / range : 4 + (r - g) / range;
+  return (sixth * 60 + 360) % 360;
+}
+
+/** How much of the picture has about the hue of this color, from 0 to 1. */
+async function shareOf(page: Page, hex: string): Promise<number> {
+  const wanted = hueOf(parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5), 16));
+  const { data, width, height } = PNG.sync.read(await picture(page).screenshot());
+  let count = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const apart = Math.abs(hueOf(data[i], data[i + 1], data[i + 2]) - wanted);
+    if (Math.min(apart, 360 - apart) < 12) count++;
+  }
+  return count / (width * height);
+}
+
 test("a bouquet travels in its link to a clean browser", async ({ page, browser }) => {
   await openBuilder(page);
   await expect(page.getByText("Add a flower first.")).toBeVisible();
@@ -115,6 +136,60 @@ test("the bouquet arrives in the resolution of its sender, and the guest can cha
   await expect(slider(guest)).toHaveAttribute("aria-valuetext", "lowest");
   await expect.poll(() => columns(guest)).toBeLessThan(usual * 0.7);
   expect(guest.url()).toBe(highest);
+  await context.close();
+});
+
+test("colors from the color picker reach the guest", async ({ page, browser }) => {
+  const group = (name: string) => page.getByRole("group", { name, exact: true });
+  const picker = (name: string) => group(name).getByLabel(/^custom color/);
+  // Nothing else in this bouquet has one of these hues.
+  const [turquoise, violet, blue] = ["#1fb5a8", "#7c4dff", "#2f9bff"];
+  const shows = async (screen: Page, ...colors: string[]) => {
+    for (const color of colors) await expect.poll(() => shareOf(screen, color), color).toBeGreaterThan(0.001);
+  };
+  await openBuilder(page);
+  for (const flower of ["rose", "rose", "daisy"]) await add(page, flower);
+  await expect(page.locator("canvas[data-ready]")).toBeVisible();
+  for (const color of [turquoise, violet, blue]) expect(await shareOf(page, color), color).toBeLessThan(0.0001);
+
+  // Two colors in one visit are one step for undo.
+  await picker("Color").fill("#ff8800");
+  await expect(picture(page)).toHaveAttribute("aria-label", "A bouquet of 2 red roses and 1 orange daisy");
+  await picker("Color").fill(turquoise);
+  await expect(picture(page)).toHaveAttribute("aria-label", "A bouquet of 2 red roses and 1 turquoise daisy");
+  await button(page, "Undo").click();
+  await expect(picture(page)).toHaveAttribute("aria-label", "A bouquet of 2 red roses and 1 white daisy");
+  // The picker still has the color, so one click brings it back, also for another flower.
+  await picker("Color").click();
+  await expect(picture(page)).toHaveAttribute("aria-label", "A bouquet of 2 red roses and 1 turquoise daisy");
+  await page.keyboard.press("Escape");
+  await page.getByRole("radio", { name: "red rose, 2" }).check({ force: true });
+  await expect(group("Color").getByRole("radio", { name: "red" })).toBeChecked();
+  await picker("Color").click();
+  await expect(picture(page)).toHaveAttribute("aria-label", "A bouquet of 1 red rose, 1 turquoise rose and 1 turquoise daisy");
+  await page.keyboard.press("Escape");
+
+  // Buttons take the color of the ribbon.
+  await group("Ribbon").getByRole("radio", { name: "pink" }).check({ force: true });
+  await expect(button(page, "Copy link")).toHaveCSS("background-color", "rgb(255, 156, 196)");
+  await picker("Ribbon").fill(blue);
+  await expect(button(page, "Copy link")).toHaveCSS("background-color", "rgb(47, 155, 255)");
+  await picker("Paper").fill(violet);
+  await expect(page.getByLabel("custom color, in use")).toHaveCount(3);
+  await shows(page, turquoise, violet, blue);
+
+  await page.reload();
+  await expect(page.getByLabel("custom color, in use")).toHaveCount(3);
+  const link = await copied(page, "Copy link", /Link copied/);
+  const context = await browser.newContext({ viewport: { width: 900, height: 640 } });
+  const guest = await context.newPage();
+  await guest.goto(link);
+  await expect(button(guest, "Tap to unwrap")).toBeVisible();
+  await shows(guest, violet, blue);
+  await button(guest, "Tap to unwrap").click();
+  await button(guest, "Skip").click();
+  await expect(picture(guest)).toHaveAttribute("aria-label", /1 red rose, 1 turquoise rose and 1 turquoise daisy/);
+  await shows(guest, turquoise, violet, blue);
   await context.close();
 });
 

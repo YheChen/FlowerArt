@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { FLOWERS } from "@/lib/bouquet/catalog";
+import { customColor } from "@/lib/bouquet/color";
 import { describeBouquet } from "@/lib/bouquet/describe";
 import { COLOR, FLOWER } from "@/lib/bouquet/ids";
 import { cleanMessage, cleanName, countNewlines, textLength } from "@/lib/bouquet/text";
@@ -43,6 +44,11 @@ describe("description", () => {
       "A bouquet of 2 yellow daisies, 1 red rose and 1 white lily, with fern and baby's breath",
     );
     expect(describeBouquet({ stems: [], greens: [] })).toBe("An empty bouquet");
+  });
+
+  test("counts two shades with the same name together", () => {
+    const stems = [{ f: FLOWER.rose, c: customColor("#1f9e35") }, lily, { f: FLOWER.rose, c: customColor("#27a63d") }];
+    expect(describeBouquet({ stems, greens: [] })).toBe("A bouquet of 2 green roses and 1 white lily");
   });
 
   test("every flower has a plural", () => {
