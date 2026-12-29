@@ -294,3 +294,7 @@ Every petal is a small grid of triangles, bent along a curve. The graphics card 
 Measured on 26 December 2026 on an Apple M4 with 10 cores and 16 GB of memory, with macOS 27.0 and Chromium 161 without a visible window. 60 frames per second is the pace of the screen, so most of the time the app only waits. The chip saves power when it has little to do, so drawing could be faster than in this table.
 
 No real phone was measured. The last two rows are the closest answer: the processor alone manages a window of that size with 25 to 30 frames per second. When a device needs more than 24 ms per frame, the app tries larger and fewer characters, and keeps them if that helps.
+
+## License
+
+The code is released under the [MIT License](LICENSE). The IBM Plex Mono fonts in `app/fonts` keep their own license, the [SIL Open Font License 1.1](app/fonts/LICENSE.txt).
